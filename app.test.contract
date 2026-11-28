@@ -57,6 +57,35 @@ test "logging in shows the home timeline"
   expect text "text-h1" == "A post from someone you follow"
   expect text "timeline-title" == "Home"
 
+test "the timeline switcher moves between Home, Local and Federated"
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  tap "timeline-switcher"
+  tap "pick-local"
+  clock data
+  clock settle
+  expect text "timeline-title" == "Local"
+  expect text "text-l1" == "A post from this server"
+  tap "timeline-switcher"
+  tap "pick-federated"
+  clock data
+  clock settle
+  expect text "timeline-title" == "Federated"
+  expect text "text-1" == "An older public post"
+  tap "timeline-switcher"
+  tap "pick-home"
+  clock data
+  clock settle
+  expect text "timeline-title" == "Home"
+  expect text "text-h1" == "A post from someone you follow"
+
 test "a wide window shows the server beside its timeline"
   size 1280x900
   at "/timeline/fosstodon.org"

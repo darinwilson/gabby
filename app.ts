@@ -368,10 +368,10 @@ type Feed = Result<'loadTimeline'>;
 // Kept per timeline, so Back from a hashtag returns to the posts it left.
 const feeds = new Map<string, Feed>();
 
-function feedFor(host: string, home: boolean, tag: string): Feed {
-  const key = JSON.stringify([host, home, tag]);
+function feedFor(host: string, kind: string, tag: string): Feed {
+  const key = JSON.stringify([host, kind, tag]);
   let feed = feeds.get(key);
-  if (!feed) feeds.set(key, feed = { host, home, tag, posts: [], hasNext: true, signedIn: false });
+  if (!feed) feeds.set(key, feed = { host, kind, tag, posts: [], hasNext: true, signedIn: false });
   return feed;
 }
 
@@ -381,9 +381,10 @@ async function signedIn(host: string, store: Store): Promise<boolean> {
 }
 
 async function append(feed: Feed, store: Store) {
-  const { host, home, tag } = feed;
+  const { host, kind, tag } = feed;
+  const home = kind === 'home';
   const last = feed.posts.at(-1);
-  const query = last ? `&max_id=${last.id}` : '';
+  const query = (kind === 'local' ? '&local=true' : '') + (last ? `&max_id=${last.id}` : '');
   const path = tag ? `tag/${encodeURIComponent(tag)}` : home ? 'home' : 'public';
   const url = `${base(host)}/api/v1/timelines/${path}?limit=20${query}`;
   // Signed in, a timeline says which posts the person has liked or boosted.
@@ -722,7 +723,7 @@ async function publish(host: string, replyTo: string, text: string, visibility: 
   postKeys.delete(draft);
   const created = toPost(status, host);
   // Home timelines are read once, so the new post goes on top of the one kept.
-  const home = feeds.get(JSON.stringify([host, true, '']));
+  const home = feeds.get(JSON.stringify([host, 'home', '']));
   if (home && home.posts.length > 0) home.posts = [created, ...home.posts];
   if (replyTo) answered(host, replyTo, created);
   return { ok: true, error: '' };
@@ -822,8 +823,8 @@ const sources: Sources = {
   loadInstance: ([host]) => loadInstance(host),
   loadProfile: ([host], store) => loadProfile(host, store),
   loadRecent: (_args, store) => loadRecent(store),
-  loadTimeline: async ([host, home, tag], store) => {
-    const feed = feedFor(host, home, tag);
+  loadTimeline: async ([host, kind, tag], store) => {
+    const feed = feedFor(host, kind, tag);
     feed.signedIn = await signedIn(host, store);
     if (feed.posts.length === 0) await append(feed, store);
     return { ...feed };
@@ -840,8 +841,8 @@ const sources: Sources = {
   replyDraft: ([host, id], store) => replyDraft(host, id, store),
   morePosts: ([host, id], store) => morePosts(host, id, store),
   setFollow: ([host, id, follow], store) => setFollow(host, id, follow, store),
-  nextPage: async ([host, home, tag], store) => {
-    await append(feedFor(host, home, tag), store);
+  nextPage: async ([host, kind, tag], store) => {
+    await append(feedFor(host, kind, tag), store);
     return { ok: true };
   },
 };
