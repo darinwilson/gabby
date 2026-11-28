@@ -308,6 +308,7 @@ Bun.serve({
           configuration: { statuses: { max_characters: 500, max_media_attachments: 4, characters_reserved_per_url: 23 } },
         });
       case 'GET /api/v1/timelines/public':
+        if (url.searchParams.get('local') === 'true') return json(firstPage ? [status('l1', host, 'A post from this server')] : []);
         return json(firstPage ? [
           post('2', host),
           post('1', host),
