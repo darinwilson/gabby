@@ -111,12 +111,17 @@ test "a wide home timeline shows who's logged in, and Recent returns to it witho
   clock data
   expect text "profile-name" == "Darin"
   expect text "profile-handle" == "@darin@mastodon.art"
+  tap "timeline-switcher"
+  tap "pick-local"
+  clock data
+  clock settle
   tap "switch-instance"
   clock settle
   clock data
   tap "recent-mastodon.art"
   clock settle
   clock data
+  expect text "timeline-title" == "Home"
   expect text "text-h1" == "A post from someone you follow"
 
 test "timelines are titled Home or Public"

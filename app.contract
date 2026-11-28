@@ -204,6 +204,7 @@ component Gabby
   derive inFeed = stack(nav).map(e => e.name == "feed").includes(true)
   derive tag = shown.name == "tag" ? shown.params.tag : ""
   derive host = shown.name == "timeline" or home or tag != "" ? shown.params.host : ""
+  derive feedName = feedKind == "local" ? "Local" : feedKind == "public" ? "Federated" : "Home"
   derive kind = tag != "" ? "tag" : home ? feedKind : "public"
   resource timeline = loadTimeline(host, kind, tag) when host != "" as shape Timeline else empty() transient
   mutation more as shape Reply refreshes timeline
@@ -233,8 +234,10 @@ component Gabby
       send signedIn = signIn(server)
   action afterSignIn
     if signInOk
+      feedKind = "home"
       nav = go(nav, path("feed", server))
   action showFeed
+    feedKind = "home"
     nav = go(nav, path("feed", server))
   action switchInstance
     nav = back(nav)
@@ -250,6 +253,8 @@ component Gabby
   action back
     nav = back(nav)
   action follow(url: string)
+    if url.slice(0, 6) == "/feed/"
+      feedKind = "home"
     nav = go(nav, url)
   action openTag(e: AtomEvent)
     nav = go(nav, e.href.slice(4))
@@ -352,17 +357,17 @@ component Gabby
               if e.name == "tag"
                 button id="back" press=back testId="back"
                   text "Back"
-              text (e.name == "feed" ? (feedKind == "local" ? "Local" : feedKind == "public" ? "Federated" : "Home") : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
+              text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
               if e.name == "feed"
-                button popovertarget="timeline-menu" aria-label="Switch Timeline" testId="timeline-switcher"
+                button popovertarget="timeline-menu" aria-label=`Switch Timeline, ${feedName}` testId="timeline-switcher"
                   image "symbol:layers"
             if e.name == "feed"
               column id="timeline-menu" popover="auto" role="menu"
-                button press=pickTimeline("home") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-home"
+                button role="menuitemradio" aria-checked=(feedKind == "home") press=pickTimeline("home") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-home"
                   text "Home"
-                button press=pickTimeline("local") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-local"
+                button role="menuitemradio" aria-checked=(feedKind == "local") press=pickTimeline("local") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-local"
                   text "Local"
-                button press=pickTimeline("public") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-federated"
+                button role="menuitemradio" aria-checked=(feedKind == "public") press=pickTimeline("public") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-federated"
                   text "Federated"
             // Before the posts so VoiceOver reaches it first; z-index keeps it drawn above them.
             if not wide and timeline.signedIn and timeline.host == host
