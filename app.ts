@@ -829,6 +829,7 @@ const sources: Sources = {
     if (feed.posts.length === 0) await append(feed, store);
     return { ...feed };
   },
+  loadSession: async ([host], store) => ({ host, signedIn: await signedIn(host, store) }),
   loadThread: ([host, id], store) => loadThread(host, id, store),
   act: ([host, statusId, action], store) => act(host, statusId, action, store),
   loadPerson: ([host, id], store) => loadPerson(host, id, store),
