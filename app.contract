@@ -223,8 +223,8 @@ component Gabby
   mutation acted as shape Reply then postChanged
   state paging = ""
   derive homeError = match failure(homeFeed) { case some(f) => "Couldn't load the timeline.", case none => "" }
-  derive localError = match failure(localFeed) { case some(f) => "Couldn't load the timeline.", case none => "" }
-  derive federatedError = match failure(federatedFeed) { case some(f) => "Couldn't load the timeline.", case none => "" }
+  derive localError = match failure(localFeed) { case some(f) => (f.code == "auth-required" ? "This server only shows its public timeline to signed-in users." : "Couldn't load the timeline."), case none => "" }
+  derive federatedError = match failure(federatedFeed) { case some(f) => (f.code == "auth-required" ? "This server only shows its public timeline to signed-in users." : "Couldn't load the timeline."), case none => "" }
   derive otherError = match failure(otherFeed) { case some(f) => (f.code == "auth-required" ? "This server only shows its public timeline to signed-in users." : "Couldn't load the timeline."), case none => "" }
   derive canPost = session.host == host and session.signedIn
   mutation discarded as shape Outcome
@@ -454,7 +454,6 @@ component Gabby
           width=44 height=44 padding=0 display="flex" align-items="center" justify-content="center" border-radius=22 background-color="-exact-fill" testId="lightbox-close"
           image "symbol:close" aria-hidden=true
 
-// One timeline's posts. Hidden rather than unmounted while another is shown, so it keeps its place.
 // One timeline's posts. Hidden rather than unmounted while another is shown, so it keeps its place.
 // The parent loads them: a virtualized list in a child that owns its resource can't read it.
 component FeedList
