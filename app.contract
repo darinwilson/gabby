@@ -173,7 +173,7 @@ shape Instance
   thumbnail: string
 
 routes nav
-  home "/"
+  instances "/"
     timeline "/timeline/:host"
     feed "/feed/:host"
     tag "/tag/:host/:tag"
@@ -189,6 +189,13 @@ component Gabby
   derive showError = connectError != "" and not pending(connected)
   derive connectedHost = match connected { case some(c) => (c.ok ? c.host : ""), case none => "" }
   state server = ""
+  // The instance whose Home timeline was opened last, reopened at launch while still signed in.
+  state lastHost = "" persist
+  state launched = false
+  // The instance whose Home timeline loads behind the splash at launch.
+  state opening = ""
+  // Matches the launch screen until the app knows where to go, so no screen shows half-ready.
+  derive splashing = not launched
   // Counts the replies sent, so the posts and profiles under the reply view read them.
   state wrote = 0
   state feedKind = "home"
@@ -201,6 +208,10 @@ component Gabby
   resource account = loadAccount(server) when server != "" as shape Account else empty()
   derive accountReady = account.host == server
   resource recent = loadRecent() as shape Server[] else empty()
+  task checking when not launched and opening == "" and not pending(recent)
+    after(1, afterCheck)
+  task ready when opening != "" and not pending(homeFeed)
+    after(1, showLast)
   mutation signedIn as shape OAuthResult refreshes account, recent then afterSignIn
   derive signInOk = match signedIn { case some(r) => r.ok, case none => false }
   derive signInError = match signedIn { case some(r) => (r.ok or r.code == "cancelled" ? "" : r.error), case none => "" }
@@ -216,7 +227,7 @@ component Gabby
   derive feedName = feedKind == "local" ? "Local" : feedKind == "public" ? "Federated" : "Home"
   derive kind = tag != "" ? "tag" : home ? feedKind : "public"
   resource session = loadSession(host) when host != "" as shape Session else empty()
-  resource homeFeed = loadTimeline(host, "home", "", changes) when home as shape Timeline else empty() transient
+  resource homeFeed = loadTimeline((home ? host : opening), "home", "", changes) when home or opening != "" as shape Timeline else empty() transient
   resource localFeed = loadTimeline(host, "local", "", changes) when home and visited.includes("local") as shape Timeline else empty() transient
   resource federatedFeed = loadTimeline(host, "public", "", changes) when home and visited.includes("public") as shape Timeline else empty() transient
   resource otherFeed = loadTimeline(host, kind, tag, changes) when host != "" and not home as shape Timeline else empty() transient
@@ -254,11 +265,24 @@ component Gabby
     if signInOk
       feedKind = "home"
       visited = ["home"]
+      lastHost = server
       nav = go(nav, path("feed", server))
   action showFeed
     feedKind = "home"
     visited = ["home"]
+    lastHost = server
     nav = go(nav, path("feed", server))
+  action afterCheck
+    if top(nav).name == "instances" and recent.map(r => r.host).includes(lastHost)
+      opening = lastHost
+    else
+      launched = true
+  action showLast
+    launched = true
+    feedKind = "home"
+    visited = ["home"]
+    nav = go(nav, path("feed", opening))
+    opening = ""
   action switchInstance
     nav = back(nav)
   action pickTimeline(k: string)
@@ -282,6 +306,7 @@ component Gabby
     if url.slice(0, 6) == "/feed/"
       feedKind = "home"
       visited = ["home"]
+      lastHost = url.slice(6)
     nav = go(nav, url)
   action openTag(e: AtomEvent)
     nav = go(nav, e.href.slice(4))
@@ -340,10 +365,17 @@ component Gabby
   view
     main testId="root" navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
       for e in stack(nav) key=e.id
-        if e.name == "home"
-          column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed ? "none" : "320") position="absolute" inset=0 display="flex" flex-direction="column"
-            header
-              text "Gabby" role="heading" aria-level=1
+        if e.name == "instances"
+          column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed ? "none" : "320") navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
+            if not splashing
+              header
+                text "Gabby" role="heading" aria-level=1
+            if splashing
+              column position="absolute" inset=0 z-index=1 background-color="light-dark(#4338ca, #4338ca)" display="flex" align-items="center" justify-content="center" testId="splash"
+                image "assets/icon.png" width=120 height=120 aria-label="Gabby"
+                // Below the icon without moving it, so the icon stays where the launch screen drew it.
+                row position="absolute" top="calc(50% + 84px)" left=0 right=0 justify-content="center"
+                  progress color="light-dark(white, white)" aria-label="Loading" testId="launching"
             list id="server-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
               section
                 row gap=8 align-items="center"

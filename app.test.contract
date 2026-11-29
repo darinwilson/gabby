@@ -1,6 +1,7 @@
 fail fetch "https://"
 
 test "an address that isn't a URL is refused"
+  clock +1
   type "server" "not a server"
   tap "connect"
   clock data
@@ -8,12 +9,14 @@ test "an address that isn't a URL is refused"
 
 test "an unreachable server is refused"
   fail fetch "http://127.0.0.1:4790/nowhere.example"
+  clock +1
   type "server" "nowhere.example"
   tap "connect"
   clock data
   expect text "server-hint" == "Couldn't reach nowhere.example."
 
 test "a server Gabby can log in to offers login and its public timeline"
+  clock +1
   type "server" "https://fosstodon.org/"
   tap "connect"
   clock data
@@ -26,6 +29,7 @@ test "a server Gabby can log in to offers login and its public timeline"
   expect tree has "posts"
 
 test "another server says login isn't possible and offers its public timeline"
+  clock +1
   type "server" "hachyderm.io"
   tap "connect"
   clock data
@@ -38,6 +42,7 @@ test "another server says login isn't possible and offers its public timeline"
   expect tree has "posts"
 
 test "editing the address hides the options"
+  clock +1
   type "server" "hachyderm.io"
   tap "connect"
   clock data
@@ -45,6 +50,7 @@ test "editing the address hides the options"
   expect tree missing "options"
 
 test "logging in shows the home timeline"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -57,7 +63,42 @@ test "logging in shows the home timeline"
   expect text "text-h1" == "A post from someone you follow"
   expect text "timeline-title" == "Home"
 
+test "a relaunch opens the Home timeline of the instance used last"
+  size 1280x900
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  tap "switch-instance"
+  clock settle
+  reload
+  expect tree has "launching"
+  clock +1
+  expect tree has "launching"
+  clock data
+  clock +1
+  clock settle
+  expect tree missing "splash"
+  expect text "timeline-title" == "Home"
+  expect text "text-h1" == "A post from someone you follow"
+
+test "a relaunch signed in nowhere goes to the instance screen"
+  clock +1
+  type "server" "mastodon.art"
+  reload
+  expect tree has "launching"
+  clock +1
+  expect tree has "server"
+  expect tree missing "splash"
+  expect tree missing "timeline-title"
+
 test "the timeline switcher moves between Home, Local and Federated"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -89,17 +130,20 @@ test "the timeline switcher moves between Home, Local and Federated"
 test "a wide window shows the server beside its timeline"
   size 1280x900
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect text "instance-title" == "Fosstodon"
   expect tree has "posts"
 
 test "a narrow window shows no server sidebar"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree missing "instance"
 
 test "a wide home timeline shows who's logged in, and Recent returns to it without logging in"
   size 1280x900
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -126,11 +170,13 @@ test "a wide home timeline shows who's logged in, and Recent returns to it witho
 
 test "timelines are titled Home or Public"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect text "timeline-title" == "Public"
 
 test "a hashtag shows its posts under its name, and Back returns"
   at "/tag/fosstodon.org/birds"
+  clock +1
   clock data
   expect text "timeline-title" == "#birds"
   expect text "text-t1" == "A post about birds"
@@ -139,6 +185,7 @@ test "a hashtag shows its posts under its name, and Back returns"
   expect tree missing "back"
 
 test "a boosted post names who boosted it"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -153,6 +200,7 @@ test "a boosted post names who boosted it"
   expect tree missing "boosted-h1"
 
 test "liking and boosting a post count it"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -176,12 +224,14 @@ test "liking and boosting a post count it"
 
 test "signed out, a post can't be liked"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect disabled "favourite-1"
   expect disabled "boost-1"
 
 test "a post opens with its replies, and Back returns to the timeline"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "name-2"
   clock settle
@@ -198,6 +248,7 @@ test "a post opens with its replies, and Back returns to the timeline"
 
 test "a reply shows what it replies to, and opens another post over it"
   at "/post/fosstodon.org/c2"
+  clock +1
   clock data
   expect text "focus-text-c2" == "A reply to the reply"
   expect text "thread-text-c1" == "A reply"
@@ -208,10 +259,12 @@ test "a reply shows what it replies to, and opens another post over it"
 
 test "a post that's gone says so"
   at "/post/fosstodon.org/gone"
+  clock +1
   clock data
   expect text "thread-error" == "This post isn't available."
 
 test "liking a post from its view counts it there and in the timeline"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -236,6 +289,7 @@ test "liking a post from its view counts it there and in the timeline"
 
 test "a hashtag in a post opens the hashtag, not the post"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "text-2" drag 0 0 from 135 10
   clock settle
@@ -244,6 +298,7 @@ test "a hashtag in a post opens the hashtag, not the post"
   expect text "timeline-title" == "#birds"
 
 test "a boosted post opens the post it boosted"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -260,6 +315,7 @@ test "a boosted post opens the post it boosted"
   expect tree missing "focus-boosted-b1"
 
 test "liking a post in a timeline doesn't open it"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -278,6 +334,7 @@ test "liking a post in a timeline doesn't open it"
 
 test "an avatar opens its profile, pinned posts first, and Back returns"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "avatar-2"
   clock settle
@@ -302,6 +359,7 @@ test "an avatar opens its profile, pinned posts first, and Back returns"
 
 test "a profile's picture opens in the lightbox"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "avatar-2"
   clock settle
@@ -317,6 +375,7 @@ test "a profile's picture opens in the lightbox"
 
 test "a post in a profile opens it"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "avatar-2"
   clock settle
@@ -329,6 +388,7 @@ test "a post in a profile opens it"
 
 test "an avatar in a post's view opens its profile"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "name-2"
   clock settle
@@ -339,6 +399,7 @@ test "an avatar in a post's view opens its profile"
   expect text "person-name" == "Ada"
 
 test "signed in, a profile can be followed and unfollowed"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -364,6 +425,7 @@ test "signed in, a profile can be followed and unfollowed"
   expect text "person-followers" == "120 followers"
 
 test "a follow is still there when the profile is opened again"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -388,6 +450,7 @@ test "a follow is still there when the profile is opened again"
   expect text "person-followers" == "121 followers"
 
 test "following a locked account asks first, and the request can be withdrawn"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -415,6 +478,7 @@ test "following a locked account asks first, and the request can be withdrawn"
   expect text "person-follow" == "Follow"
 
 test "your own profile has no follow button"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -432,6 +496,7 @@ test "your own profile has no follow button"
   expect tree missing "person-follow"
 
 test "signed in on a narrow window, the compose button posts to the home timeline"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -460,12 +525,14 @@ test "signed in on a narrow window, the compose button posts to the home timelin
 
 test "signed out, there's no compose button"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree missing "compose-fab"
   expect tree missing "compose"
 
 test "a wide window keeps the post form in the sidebar"
   size 1280x900
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -486,6 +553,7 @@ test "a wide window keeps the post form in the sidebar"
   expect text "side-compose-text" == ""
 
 test "a photo is attached to a post, and can be removed"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -523,10 +591,12 @@ test "a photo is attached to a post, and can be removed"
 test "a very wide window keeps the timeline centered"
   size 1400x900
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree has "centered-spacer"
 
 test "a post that can't reach the server says so"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -548,6 +618,7 @@ test "a post that can't reach the server says so"
   expect tree has "compose-title"
 
 test "the counter counts as Mastodon does, and a post over the limit can't be sent"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -572,6 +643,7 @@ test "the counter counts as Mastodon does, and a post over the limit can't be se
   expect disabled "compose-post"
 
 test "a video waits for the server to process it, and can't be mixed with images"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -607,6 +679,7 @@ test "a video waits for the server to process it, and can't be mixed with images
   expect tree has "post-new"
 
 test "picking more files than a post can have adds what fits, and Cancel discards them"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -639,6 +712,7 @@ test "picking more files than a post can have adds what fits, and Cancel discard
   expect tree missing "compose-media-m1"
 
 test "a reply from a post's view mentions everyone but you, and shows in the thread"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -674,6 +748,7 @@ test "a reply from a post's view mentions everyone but you, and shows in the thr
   expect text "replies-h1" == "11"
 
 test "a reply from the timeline keeps the post's visibility, and Cancel goes back"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -696,10 +771,12 @@ test "a reply from the timeline keeps the post's visibility, and Cancel goes bac
 
 test "signed out, a post can't be replied to"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect disabled "reply-2"
 
 test "a reply to a boost mentions who wrote the post, and a reply to your own post mentions no one"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -725,6 +802,7 @@ test "a reply to a boost mentions who wrote the post, and a reply to your own po
   expect disabled "compose-post"
 
 test "a reply to a followers-only post can't be made public"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -743,6 +821,7 @@ test "a reply to a followers-only post can't be made public"
   expect enabled "compose-visibility-private"
 
 test "a reply to a reply shows in the thread it was written from"
+  clock +1
   type "server" "mastodon.art"
   tap "connect"
   clock data
@@ -773,6 +852,7 @@ test "a reply to a reply shows in the thread it was written from"
 
 test "a post's pictures show in the timeline, and not its link preview"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree has "media-p3"
   expect tree has "image-p3-g1"
@@ -782,6 +862,7 @@ test "a post's pictures show in the timeline, and not its link preview"
 
 test "tapping a picture opens it in a lightbox with the post's other pictures"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree missing "lightbox-g2"
   tap "image-p3-g2"
@@ -797,6 +878,7 @@ test "tapping a picture opens it in a lightbox with the post's other pictures"
 
 test "custom emoji show in a post, its author's name and their profile, and plain names leave them out"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "e1"
   expect text "text-e1" == "Hello [](emoji:blob_cat) and :nothere: :broken:"
@@ -812,12 +894,14 @@ test "custom emoji show in a post, its author's name and their profile, and plai
 
 test "a video and a sound play inline"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree has "video-v1-v1"
   expect tree has "audio-a1-a1"
 
 test "a shared link shows its preview"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect text "card-title-k1" == "A field guide to garden birds"
   expect text "card-provider-k1" == "Example Field Guides"
@@ -826,6 +910,7 @@ test "a shared link shows its preview"
 
 test "sensitive media stays hidden until it's asked for"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   expect tree has "reveal-s1"
   expect tree missing "image-s1-s1"
@@ -836,6 +921,7 @@ test "sensitive media stays hidden until it's asked for"
 
 test "a post's view shows its media too"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "open-p3"
   clock settle
@@ -845,6 +931,7 @@ test "a post's view shows its media too"
 
 test "a GIF plays in the timeline"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "f1"
   clock settle
@@ -852,6 +939,7 @@ test "a GIF plays in the timeline"
 
 test "a file the server couldn't show links to the original, and one still processing is left out"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "u1"
   clock settle
@@ -860,6 +948,7 @@ test "a file the server couldn't show links to the original, and one still proce
 
 test "a link preview with missing details falls back to the address"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "x1"
   clock settle
@@ -873,6 +962,7 @@ test "a link preview with missing details falls back to the address"
 
 test "a sensitive post's link preview leaves out its picture"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "s2"
   clock settle
@@ -884,6 +974,7 @@ test "a sensitive post's link preview leaves out its picture"
 
 test "a boost shows the boosted post's pictures"
   at "/timeline/fosstodon.org"
+  clock +1
   clock data
   tap "posts" into "bp3"
   clock settle
