@@ -366,7 +366,7 @@ component Gabby
     main testId="root" navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
       for e in stack(nav) key=e.id
         if e.name == "instances"
-          column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed ? "none" : "320") navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
+          column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed or splashing ? "none" : "320") navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
             if not splashing
               header
                 text "Gabby" role="heading" aria-level=1

@@ -389,7 +389,7 @@ async function append(feed: Feed, store: Store) {
   const url = `${base(host)}/api/v1/timelines/${path}?limit=20${query}`;
   // Signed in, a timeline says which posts the person has liked or boosted.
   const response = home || await signedIn(host, store)
-    ? await (await providerFor(host, store)).fetch(store, url)
+    ? await (await providerFor(host, store)).fetch(store, url, { exactTimeout: TIMEOUT })
     : await fetch(url, { exactTimeout: TIMEOUT });
   if (response.status === 401 || response.status === 422) throw failure('auth-required');
   if (!response.ok) throw failure('http');
