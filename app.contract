@@ -164,6 +164,7 @@ shape Server
 
 shape Viewport
   width: number
+  pointer: string
 
 shape Instance
   domain: string
@@ -231,6 +232,9 @@ component Gabby
   resource viewport = exactViewport() as shape Viewport
   derive wide = viewport.width >= 768
   derive centered = wide and viewport.width >= 1264
+  derive touch = viewport.pointer == "coarse"
+  derive feed = home ? (kind == "home" ? homeFeed : kind == "local" ? localFeed : federatedFeed) : otherFeed
+  derive firstPost = match feed.posts.at(0) { case some(p) => p.id, case none => "" }
   resource instance = loadInstance(host) when host != "" and wide as shape Instance else empty()
   resource profile = loadProfile(host) when home and wide as shape Profile else empty()
 
@@ -265,6 +269,15 @@ component Gabby
     nav = push(nav, path("timeline", server))
   action back
     nav = back(nav)
+  action toTop
+    if firstPost != "" and kind == "home"
+      scrollIntoView("posts-home", firstPost, behavior="smooth")
+    else if firstPost != "" and kind == "local"
+      scrollIntoView("posts-local", firstPost, behavior="smooth")
+    else if firstPost != "" and kind == "public"
+      scrollIntoView("posts-public", firstPost, behavior="smooth")
+    else if firstPost != ""
+      scrollIntoView("posts-tag", firstPost, behavior="smooth")
   action follow(url: string)
     if url.slice(0, 6) == "/feed/"
       feedKind = "home"
@@ -375,7 +388,12 @@ component Gabby
               if e.name == "tag"
                 button id="back" press=back testId="back"
                   text "Back"
-              text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
+              // Mac's toolbar can't place a pressable title, so only touch screens get one.
+              if touch
+                button press=toTop testId="timeline-title-button"
+                  text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
+              else
+                text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
               if e.name == "feed"
                 button popovertarget="timeline-menu" aria-label=`Switch Timeline, ${feedName}` testId="timeline-switcher"
                   image "symbol:layers"
