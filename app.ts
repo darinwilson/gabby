@@ -337,7 +337,7 @@ const counts = (status: Status) => ({
 const NO_QUOTE: Post['quote'] = { statusId: '', accountId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '' };
 
 // Mastodon leaves a "RE: <link>" line for apps that can't show quotes; one that shows the quote drops it.
-const withoutQuoteLine = (html: string) => html.replace(/<p class="quote-inline">[\s\S]*?<\/p>/i, '');
+const withoutQuoteLine = (html: string) => html.replace(/<p\b[^>]*\bclass="[^"]*\bquote-inline\b[^"]*"[^>]*>[\s\S]*?<\/p>/i, '');
 
 function toQuote(status: Status, host: string): Post['quote'] {
   const quoted = status.quote?.state === 'accepted' ? status.quote.quoted_status : null;
