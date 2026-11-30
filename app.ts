@@ -398,6 +398,14 @@ async function append(feed: Feed, store: Store) {
   feed.hasNext = page.length > 0;
 }
 
+// The newest page replaces the kept posts only once it arrives, so a failed refresh keeps them.
+async function reload(feed: Feed, store: Store) {
+  const fresh = { ...feed, posts: [], hasNext: true };
+  await append(fresh, store);
+  feed.posts = fresh.posts;
+  feed.hasNext = fresh.hasNext;
+}
+
 type Thread = Result<'loadThread'>;
 
 // Each thread as last loaded. Loading fetches it again, so a post opened again shows its new
@@ -844,6 +852,10 @@ const sources: Sources = {
   setFollow: ([host, id, follow], store) => setFollow(host, id, follow, store),
   nextPage: async ([host, kind, tag], store) => {
     await append(feedFor(host, kind, tag), store);
+    return { ok: true };
+  },
+  reloadTimeline: async ([host, kind, tag], store) => {
+    await reload(feedFor(host, kind, tag), store);
     return { ok: true };
   },
 };

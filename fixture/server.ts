@@ -135,6 +135,7 @@ const descendants = (id: string) => Object.keys(POSTS).filter((other) => ancesto
 // test, so this starts empty every time.
 const following = new Set<string>();
 const requested = new Set<string>();
+let birdsRead = 0;
 
 // Ada's profile, as her own server describes her (so her acct has no domain).
 const ADA = (host: string) => ({
@@ -326,7 +327,8 @@ Bun.serve({
           post('e1', host),
         ] : []);
       case 'GET /api/v1/timelines/tag/birds':
-        return json(firstPage ? [status('t1', host, 'A post about birds')] : []);
+        // A newer post arrives after the first read, for pull to refresh.
+        return json(firstPage ? [...(birdsRead++ > 0 ? [status('t2', host, 'A newer post about birds')] : []), status('t1', host, 'A post about birds')] : []);
       case 'GET /api/v1/timelines/home':
         if (!authorized(req)) return unauthorized();
         return json(firstPage ? [
