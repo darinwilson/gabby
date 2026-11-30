@@ -232,6 +232,8 @@ component Gabby
   resource federatedFeed = loadTimeline(host, "public", "", changes) when home and visited.includes("public") as shape Timeline else empty() transient
   resource otherFeed = loadTimeline(host, kind, tag, changes) when host != "" and not home as shape Timeline else empty() transient
   mutation more as shape Reply refreshes homeFeed, localFeed, federatedFeed, otherFeed
+  mutation reloaded as shape Reply refreshes homeFeed, localFeed, federatedFeed, otherFeed
+  state reloading = ""
   mutation acted as shape Reply then postChanged
   state paging = ""
   derive homeError = match failure(homeFeed) { case some(f) => "Couldn't load the timeline.", case none => "" }
@@ -322,6 +324,10 @@ component Gabby
     nav = push(nav, path("account", h, id))
   action postChanged
     changes = changes + 1
+  action reloadFeed(k: string)
+    if not pending(reloaded)
+      reloading = k
+      send reloaded = reloadTimeline(host, k, tag)
   action loadMore(k: string)
     if not pending(more)
       paging = k
@@ -466,13 +472,13 @@ component Gabby
               column flex=1 min-width=0 position="relative"
                 if home
                   if visited.includes("home")
-                    FeedList(timeline=homeFeed, kind="home", shown=(kind == "home"), waiting=pending(homeFeed), error=homeError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "home"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, retry=postChanged)
+                    FeedList(timeline=homeFeed, kind="home", shown=(kind == "home"), waiting=pending(homeFeed), error=homeError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "home"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "home"), retry=postChanged)
                   if visited.includes("local")
-                    FeedList(timeline=localFeed, kind="local", shown=(kind == "local"), waiting=pending(localFeed), error=localError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "local"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, retry=postChanged)
+                    FeedList(timeline=localFeed, kind="local", shown=(kind == "local"), waiting=pending(localFeed), error=localError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "local"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "local"), retry=postChanged)
                   if visited.includes("public")
-                    FeedList(timeline=federatedFeed, kind="public", shown=(kind == "public"), waiting=pending(federatedFeed), error=federatedError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "public"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, retry=postChanged)
+                    FeedList(timeline=federatedFeed, kind="public", shown=(kind == "public"), waiting=pending(federatedFeed), error=federatedError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "public"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "public"), retry=postChanged)
                 else
-                  FeedList(timeline=otherFeed, kind=kind, shown=true, waiting=pending(otherFeed), error=otherError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == kind), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, retry=postChanged)
+                  FeedList(timeline=otherFeed, kind=kind, shown=true, waiting=pending(otherFeed), error=otherError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == kind), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == kind), retry=postChanged)
               if centered and instance.domain == host
                 column width="calc(50% - 300px)" flex-shrink=0 testId="centered-spacer"
         if e.name == "post"
@@ -525,6 +531,8 @@ component FeedList
     boost: action
     favourite: action
     more: action
+    refresh: action
+    refreshing: bool
     retry: action
   derive posts = timeline.host == host and timeline.kind == kind and timeline.tag == tag ? timeline.posts : []
   derive rows = paging ? posts.concat([Post(id="loading", statusId="", name="", nameMarkup="", handle="", avatar="", text="", boostedBy="", boostedByMarkup="", boostedAvatar="", posted=0, visibility="", replies=0, reblogs=0, favourites=0, reblogged=false, favourited=false, accountId="", pinned=false, media=[], sensitive=false, card=Card(url="", title="", description="", image="", alt="", provider=""), emoji=[])]) : posts
@@ -532,6 +540,8 @@ component FeedList
   action loadMore
     if timeline.hasNext and not waiting and not paging
       more(kind)
+  action reload
+    refresh(kind)
 
   view
     column position="absolute" inset=0 display="flex" flex-direction="column" visibility=(shown ? "visible" : "hidden")
@@ -544,7 +554,7 @@ component FeedList
         column padding=16 align-items="center"
           progress aria-label="Loading" testId=(shown ? "loading" : `loading-${kind}`)
       else
-        list id=`posts-${kind}` testId=(shown ? "posts" : `posts-${kind}`) virtualized=true appearance="none" flex=1 min-height=0
+        list id=`posts-${kind}` testId=(shown ? "posts" : `posts-${kind}`) virtualized=true appearance="none" flex=1 min-height=0 refresh=reload refreshing=refreshing
           estimated-item-height=120 reachend=loadMore reach-margin="100%" padding-bottom=(not wide and timeline.signedIn ? 96 : 0)
           for p in rows key=p.id
             PostRow(p=p, wide=wide, signedIn=timeline.signedIn, prefix=(shown ? "" : `${kind}-`), open=open, profile=profile, reply=reply, boost=boost, favourite=favourite, openTag=openTag, zoom=zoom, focused=false)

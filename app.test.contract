@@ -184,6 +184,17 @@ test "a hashtag shows its posts under its name, and Back returns"
   clock settle
   expect tree missing "back"
 
+test "pulling a hashtag down shows its newer posts" on ios
+  at "/tag/fosstodon.org/birds"
+  clock +1
+  clock data
+  expect tree missing "text-t2"
+  tap "posts" drag 0 300
+  clock data
+  clock settle
+  expect text "text-t2" == "A newer post about birds"
+  expect text "text-t1" == "A post about birds"
+
 test "a boosted post names who boosted it"
   clock +1
   type "server" "mastodon.art"

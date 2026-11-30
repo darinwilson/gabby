@@ -367,6 +367,7 @@ type Feed = Result<'loadTimeline'>;
 
 // Kept per timeline, so Back from a hashtag returns to the posts it left.
 const feeds = new Map<string, Feed>();
+const refreshes = new WeakMap<Feed, number>();
 
 function feedFor(host: string, kind: string, tag: string): Feed {
   const key = JSON.stringify([host, kind, tag]);
@@ -383,6 +384,7 @@ async function signedIn(host: string, store: Store): Promise<boolean> {
 async function append(feed: Feed, store: Store) {
   const { host, kind, tag } = feed;
   const home = kind === 'home';
+  const refreshed = refreshes.get(feed);
   const last = feed.posts.at(-1);
   const query = (kind === 'local' ? '&local=true' : '') + (last ? `&max_id=${last.id}` : '');
   const path = tag ? `tag/${encodeURIComponent(tag)}` : home ? 'home' : 'public';
@@ -394,8 +396,19 @@ async function append(feed: Feed, store: Store) {
   if (response.status === 401 || response.status === 422) throw failure('auth-required');
   if (!response.ok) throw failure('http');
   const page = (await response.json()) as Status[];
+  // A refresh that landed meanwhile replaced the posts this page follows.
+  if (refreshes.get(feed) !== refreshed) return;
   feed.posts = feed.posts.concat(page.map((s) => toPost(s, host)));
   feed.hasNext = page.length > 0;
+}
+
+// The newest page replaces the kept posts only once it arrives, so a failed refresh keeps them.
+async function reload(feed: Feed, store: Store) {
+  const fresh = { ...feed, posts: [], hasNext: true };
+  await append(fresh, store);
+  refreshes.set(feed, (refreshes.get(feed) ?? 0) + 1);
+  feed.posts = fresh.posts;
+  feed.hasNext = fresh.hasNext;
 }
 
 type Thread = Result<'loadThread'>;
@@ -844,6 +857,10 @@ const sources: Sources = {
   setFollow: ([host, id, follow], store) => setFollow(host, id, follow, store),
   nextPage: async ([host, kind, tag], store) => {
     await append(feedFor(host, kind, tag), store);
+    return { ok: true };
+  },
+  reloadTimeline: async ([host, kind, tag], store) => {
+    await reload(feedFor(host, kind, tag), store);
     return { ok: true };
   },
 };
