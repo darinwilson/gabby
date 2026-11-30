@@ -68,6 +68,7 @@ type Spec = {
   media?: (host: string) => object[];
   sensitive?: boolean;
   card?: (host: string) => object;
+  quote?: string;
 };
 
 const POSTS: Record<string, Spec> = {
@@ -108,6 +109,11 @@ const POSTS: Record<string, Spec> = {
       provider_name: 'Example Field Guides',
     }),
   },
+  // As Mastodon sends a quote: the quoted post, and a "RE:" line for apps that can't show it.
+  'q1': {
+    text: (host) => `<p class="quote-inline">RE: <a href="https://${host}/@ada/1">${host}/@ada/1</a></p><p>Quoting an older post</p>`,
+    quote: '1',
+  },
   'e1': { text: () => 'Hello :blob_cat: and :nothere: :broken:', by: KIM, emojis: (host) => [BLOBCAT(host), BROKEN] },
   's1': { text: () => 'A picture marked sensitive', sensitive: true, media: (host) => [FILE(host, 's1', 'image', 'jpg', 'A test pattern')] },
   's2': {
@@ -124,6 +130,7 @@ const post = (id: string, host: string) => ({
   sensitive: POSTS[id].sensitive ?? false,
   card: POSTS[id].card?.(host) ?? null,
   emojis: POSTS[id].emojis?.(host) ?? [],
+  quote: POSTS[id].quote ? { state: 'accepted', quoted_status: post(POSTS[id].quote!, host) } : null,
 });
 const ancestors = (id: string): string[] => {
   const parent = POSTS[id].parent;
@@ -325,6 +332,7 @@ Bun.serve({
           post('s2', host),
           boost('bp3', host, post('p3', host)),
           post('e1', host),
+          post('q1', host),
         ] : []);
       case 'GET /api/v1/timelines/tag/birds':
         // A newer post arrives after the first read, for pull to refresh.

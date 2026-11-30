@@ -195,6 +195,19 @@ test "pulling a hashtag down shows its newer posts" on ios
   expect text "text-t2" == "A newer post about birds"
   expect text "text-t1" == "A post about birds"
 
+test "a quote shows the post it quotes as a card that opens it"
+  at "/timeline/fosstodon.org"
+  clock +1
+  clock data
+  tap "posts" into "q1"
+  expect text "text-q1" == "Quoting an older post"
+  expect text "quote-name-q1" == "Ada"
+  expect text "quote-text-q1" == "An older public post"
+  tap "quote-q1"
+  clock settle
+  clock data
+  expect text "focus-text-1" == "An older public post"
+
 test "a boosted post names who boosted it"
   clock +1
   type "server" "mastodon.art"

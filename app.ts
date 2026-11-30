@@ -262,6 +262,7 @@ type Status = {
   emojis?: EmojiJson[];
   mentions?: { id: string; acct: string }[];
   reblog: Status | null;
+  quote?: { state: string; quoted_status?: Status | null } | null;
   sensitive?: boolean;
   media_attachments?: MediaJson[];
   card?: {
@@ -333,13 +334,37 @@ const counts = (status: Status) => ({
   favourited: status.favourited ?? false,
 });
 
+const NO_QUOTE: Post['quote'] = { statusId: '', accountId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '' };
+
+// Mastodon leaves a "RE: <link>" line for apps that can't show quotes; one that shows the quote drops it.
+const withoutQuoteLine = (html: string) => html.replace(/<p class="quote-inline">[\s\S]*?<\/p>/i, '');
+
+function toQuote(status: Status, host: string): Post['quote'] {
+  const quoted = status.quote?.state === 'accepted' ? status.quote.quoted_status : null;
+  if (!quoted) return NO_QUOTE;
+  const { account } = quoted;
+  const named = account.emojis ?? [];
+  return {
+    statusId: quoted.id,
+    accountId: account.id,
+    name: plainName(account.display_name, named, account.username),
+    nameMarkup: emojify(account.display_name || account.username, named),
+    handle: `@${account.acct}`,
+    avatar: account.avatar,
+    text: markdown(withoutQuoteLine(quoted.content), host, quoted.emojis ?? []),
+  };
+}
+
 function toPost(status: Status, host: string): Post {
   const shown = status.reblog ?? status;
   const { account } = shown;
   const booster = status.reblog ? status.account : null;
   const named = account.emojis ?? [];
   const boosterNamed = booster?.emojis ?? [];
-  const emojis = [...(shown.emojis ?? []), ...named, ...boosterNamed];
+  const quote = toQuote(shown, host);
+  const quoted = shown.quote?.quoted_status;
+  const quotedEmojis = quote.statusId && quoted ? [...(quoted.emojis ?? []), ...(quoted.account.emojis ?? [])] : [];
+  const emojis = [...(shown.emojis ?? []), ...named, ...boosterNamed, ...quotedEmojis];
   return {
     id: status.id,
     statusId: shown.id,
@@ -347,7 +372,7 @@ function toPost(status: Status, host: string): Post {
     nameMarkup: emojify(account.display_name || account.username, named),
     handle: `@${account.acct}`,
     avatar: account.avatar,
-    text: markdown(shown.content, host, shown.emojis ?? []),
+    text: markdown(quote.statusId ? withoutQuoteLine(shown.content) : shown.content, host, shown.emojis ?? []),
     boostedBy: booster ? plainName(booster.display_name, boosterNamed, booster.username) : '',
     boostedByMarkup: booster ? emojify(booster.display_name || booster.username, boosterNamed) : '',
     emoji: toEmoji(emojis),
@@ -360,6 +385,7 @@ function toPost(status: Status, host: string): Post {
     media: (shown.media_attachments ?? []).map(toMedia).filter((m) => m.url !== ''),
     sensitive: shown.sensitive ?? false,
     card: toCard(shown.card),
+    quote,
   };
 }
 
@@ -421,7 +447,7 @@ const acted = new Set<string>();
 const GONE: Post = {
   id: '', statusId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '', boostedBy: '', boostedByMarkup: '', boostedAvatar: '', posted: 0,
   visibility: '', replies: 0, reblogs: 0, favourites: 0, reblogged: false, favourited: false, accountId: '',
-  pinned: false, media: [], sensitive: false, card: { url: '', title: '', description: '', image: '', alt: '', provider: '' }, emoji: [],
+  pinned: false, media: [], sensitive: false, card: { url: '', title: '', description: '', image: '', alt: '', provider: '' }, quote: NO_QUOTE, emoji: [],
 };
 
 async function loadThread(host: string, id: string, store: Store): Promise<Thread> {
