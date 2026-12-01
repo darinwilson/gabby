@@ -5,11 +5,11 @@
     "": {
       "name": "chirpy",
       "dependencies": {
-        "@exact/oauth": "file:../exact-repo/packages/oauth",
+        "@exact/oauth": "file:.exact/checkout/packages/oauth",
       },
     },
   },
   "packages": {
-    "@exact/oauth": ["@exact/oauth@file:../exact-repo/packages/oauth", {}],
+    "@exact/oauth": ["@exact/oauth@file:.exact/checkout/packages/oauth", {}],
   }
 }
