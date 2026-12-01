@@ -963,7 +963,7 @@ component PostRow
                   time datetime=p.posted format="relative" testId=`${prefix}time-${p.id}`
             text p.handle overflow-wrap="break-word" font="-exact-footnote" color="-exact-secondary-label"
             if p.warning != ""
-              text p.warning overflow-wrap="break-word" margin-top=4 font-weight=600 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}warning-${p.id}`
+              text p.warning markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" margin-top=4 font-weight=600 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}warning-${p.id}`
             if showing
               text p.text markup="markdown" atoms="hashtag emoji" atomFaces=faces atompress=tag overflow-wrap="break-word" margin-top=4 line-height=1.35 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}text-${p.id}`
             if focused
@@ -1016,7 +1016,7 @@ component PostRow
                 text p.quote.nameMarkup markup="markdown" atoms="emoji" atomFaces=faces font-weight=600 flex=1 min-width=0 overflow-wrap="break-word" testId=`${prefix}quote-name-${p.id}`
               text p.quote.handle overflow-wrap="break-word" font="-exact-footnote" color="-exact-secondary-label"
               if p.quote.warning != ""
-                text p.quote.warning overflow-wrap="break-word" margin-top=4 font-weight=600 font="-exact-callout" testId=`${prefix}quote-warning-${p.id}`
+                text p.quote.warning markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" margin-top=4 font-weight=600 font="-exact-callout" testId=`${prefix}quote-warning-${p.id}`
               else
                 text p.quote.text markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" margin-top=4 line-height=1.35 font="-exact-callout" testId=`${prefix}quote-text-${p.id}`
           row column-gap=16 flex-wrap="wrap" margin-top=4 margin-bottom=-10 align-items="center" font="-exact-subheadline" color="-exact-secondary-label"

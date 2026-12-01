@@ -115,7 +115,7 @@ const POSTS: Record<string, Spec> = {
     text: (host) => `<p class="quote-inline">RE: <a href="https://${host}/@ada/1">${host}/@ada/1</a></p><p>Quoting an older post</p>`,
     quote: '1',
   },
-  'w1': { text: () => 'Who did it', warning: 'Film spoilers' },
+  'w1': { text: () => 'Who did it', warning: 'Film spoilers :blob_cat:', emojis: (host) => [BLOBCAT(host)] },
   'q2': { text: () => 'Quoting a spoiler', quote: 'w1' },
   'e1': { text: () => 'Hello :blob_cat: and :nothere: :broken:', by: KIM, emojis: (host) => [BLOBCAT(host), BROKEN] },
   's1': { text: () => 'A picture marked sensitive', sensitive: true, media: (host) => [FILE(host, 's1', 'image', 'jpg', 'A test pattern')] },

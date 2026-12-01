@@ -353,7 +353,7 @@ function toQuote(status: Status, host: string): Post['quote'] {
     handle: `@${account.acct}`,
     avatar: account.avatar,
     text: markdown(withoutQuoteLine(quoted.content), host, quoted.emojis ?? []),
-    warning: quoted.spoiler_text ?? '',
+    warning: emojify(quoted.spoiler_text ?? '', quoted.emojis ?? []),
   };
 }
 
@@ -386,7 +386,7 @@ function toPost(status: Status, host: string): Post {
     pinned: false,
     media: (shown.media_attachments ?? []).map(toMedia).filter((m) => m.url !== ''),
     sensitive: shown.sensitive ?? false,
-    warning: shown.spoiler_text ?? '',
+    warning: emojify(shown.spoiler_text ?? '', shown.emojis ?? []),
     card: toCard(shown.card),
     quote,
   };
