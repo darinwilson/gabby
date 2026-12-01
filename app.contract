@@ -18,6 +18,9 @@ shape Emoji
   // A still frame of an animated emoji, for Reduce Motion.
   staticUrl: string
 
+fn noQuote(): Quote = Quote(statusId="", accountId="", name="", nameMarkup="", handle="", avatar="", text="")
+// What the open actions take: they read only its statusId.
+fn quotedPost(q: Quote): Post = Post(id=q.statusId, statusId=q.statusId, name=q.name, nameMarkup=q.nameMarkup, handle=q.handle, avatar=q.avatar, text=q.text, boostedBy="", boostedByMarkup="", boostedAvatar="", posted=0, visibility="", replies=0, reblogs=0, favourites=0, reblogged=false, favourited=false, accountId=q.accountId, pinned=false, media=[], sensitive=false, card=Card(url="", title="", description="", image="", alt="", provider=""), quote=noQuote(), emoji=[])
 fn emojiFace(e: Emoji, still: bool): AtomFace = AtomFace(source=`[](emoji:${e.shortcode})`, label="", icon=(still ? e.staticUrl : e.url), title=`:${e.shortcode}:`, color="", backgroundColor="", direction="", ariaLabel=`:${e.shortcode}:`)
 
 shape Post
@@ -44,7 +47,18 @@ shape Post
   media: Media[]
   sensitive: bool
   card: Card
+  quote: Quote
   emoji: Emoji[]
+
+// A post this one quotes; an empty statusId when it quotes none.
+shape Quote
+  statusId: string
+  accountId: string
+  name: string
+  nameMarkup: string
+  handle: string
+  avatar: string
+  text: string
 
 // A picture, video, looping GIF, sound or (not yet processed by the server) other file in a post.
 shape Media
@@ -535,7 +549,7 @@ component FeedList
     refreshing: bool
     retry: action
   derive posts = timeline.host == host and timeline.kind == kind and timeline.tag == tag ? timeline.posts : []
-  derive rows = paging ? posts.concat([Post(id="loading", statusId="", name="", nameMarkup="", handle="", avatar="", text="", boostedBy="", boostedByMarkup="", boostedAvatar="", posted=0, visibility="", replies=0, reblogs=0, favourites=0, reblogged=false, favourited=false, accountId="", pinned=false, media=[], sensitive=false, card=Card(url="", title="", description="", image="", alt="", provider=""), emoji=[])]) : posts
+  derive rows = paging ? posts.concat([Post(id="loading", statusId="", name="", nameMarkup="", handle="", avatar="", text="", boostedBy="", boostedByMarkup="", boostedAvatar="", posted=0, visibility="", replies=0, reblogs=0, favourites=0, reblogged=false, favourited=false, accountId="", pinned=false, media=[], sensitive=false, card=Card(url="", title="", description="", image="", alt="", provider=""), quote=noQuote(), emoji=[])]) : posts
 
   action loadMore
     if timeline.hasNext and not waiting and not paging
@@ -893,6 +907,8 @@ component PostRow
     if not tagged
       open(p)
     tagged = false
+  action openQuote
+    open(quotedPost(p.quote))
   props
     p: Post
     wide: bool
@@ -979,6 +995,15 @@ component PostRow
                 text p.card.title font-weight=600 overflow-wrap="break-word" testId=`${prefix}card-title-${p.id}`
                 if p.card.description != ""
                   text p.card.description font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 testId=`${prefix}card-description-${p.id}`
+          if p.quote.statusId != ""
+            button appearance="none" press=openQuote aria-label=`Quoted post by ${p.quote.name}` margin-top=8 padding=12 display="flex" flex-direction="column" gap=2 align-items="stretch" text-align="start"
+              border-style="solid" border-width=1 border-color="-exact-separator" border-radius=8 color="-exact-label" testId=`${prefix}quote-${p.id}`
+              row gap=8 align-items="center"
+                if p.quote.avatar != ""
+                  image p.quote.avatar width=20 height=20 border-radius=10 object-fit="cover" alt=""
+                text p.quote.nameMarkup markup="markdown" atoms="emoji" atomFaces=faces font-weight=600 flex=1 min-width=0 overflow-wrap="break-word" testId=`${prefix}quote-name-${p.id}`
+              text p.quote.handle overflow-wrap="break-word" font="-exact-footnote" color="-exact-secondary-label"
+              text p.quote.text markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" margin-top=4 line-height=1.35 font="-exact-callout" testId=`${prefix}quote-text-${p.id}`
           row column-gap=16 flex-wrap="wrap" margin-top=4 margin-bottom=-10 align-items="center" font="-exact-subheadline" color="-exact-secondary-label"
             button appearance="none" press=reply(p) disabled=(not signedIn) aria-label=`Reply, ${p.replies}` display="flex" gap=4 align-items="center" flex-shrink=0 min-width=44 min-height=44 testId=`${prefix}reply-${p.id}`
               image "symbol:reply" aria-hidden=true
