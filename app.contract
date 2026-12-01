@@ -971,7 +971,7 @@ component PostRow
                 time datetime=p.posted format="date-medium"
                 time datetime=p.posted format="time-short"
           if p.warning != ""
-            button press=unfold align-self="flex-start" margin-top=8 testId=`${prefix}unfold-${p.id}`
+            button press=unfold aria-expanded=unfolded align-self="flex-start" margin-top=8 testId=`${prefix}unfold-${p.id}`
               text (unfolded ? "Show less" : "Show more")
           if p.media.length > 0 and showing
             column gap=6 margin-top=8 testId=`${prefix}media-${p.id}`
