@@ -264,6 +264,7 @@ type Status = {
   reblog: Status | null;
   quote?: { state: string; quoted_status?: Status | null } | null;
   sensitive?: boolean;
+  spoiler_text?: string;
   media_attachments?: MediaJson[];
   card?: {
     url: string;
@@ -334,7 +335,7 @@ const counts = (status: Status) => ({
   favourited: status.favourited ?? false,
 });
 
-const NO_QUOTE: Post['quote'] = { statusId: '', accountId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '' };
+const NO_QUOTE: Post['quote'] = { statusId: '', accountId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '', warning: '' };
 
 // Mastodon leaves a "RE: <link>" line for apps that can't show quotes; one that shows the quote drops it.
 const withoutQuoteLine = (html: string) => html.replace(/<p\b[^>]*\bclass="[^"]*\bquote-inline\b[^"]*"[^>]*>[\s\S]*?<\/p>/i, '');
@@ -352,6 +353,7 @@ function toQuote(status: Status, host: string): Post['quote'] {
     handle: `@${account.acct}`,
     avatar: account.avatar,
     text: markdown(withoutQuoteLine(quoted.content), host, quoted.emojis ?? []),
+    warning: emojify(quoted.spoiler_text ?? '', quoted.emojis ?? []),
   };
 }
 
@@ -384,6 +386,7 @@ function toPost(status: Status, host: string): Post {
     pinned: false,
     media: (shown.media_attachments ?? []).map(toMedia).filter((m) => m.url !== ''),
     sensitive: shown.sensitive ?? false,
+    warning: emojify(shown.spoiler_text ?? '', shown.emojis ?? []),
     card: toCard(shown.card),
     quote,
   };
@@ -447,7 +450,7 @@ const acted = new Set<string>();
 const GONE: Post = {
   id: '', statusId: '', name: '', nameMarkup: '', handle: '', avatar: '', text: '', boostedBy: '', boostedByMarkup: '', boostedAvatar: '', posted: 0,
   visibility: '', replies: 0, reblogs: 0, favourites: 0, reblogged: false, favourited: false, accountId: '',
-  pinned: false, media: [], sensitive: false, card: { url: '', title: '', description: '', image: '', alt: '', provider: '' }, quote: NO_QUOTE, emoji: [],
+  pinned: false, media: [], sensitive: false, warning: '', card: { url: '', title: '', description: '', image: '', alt: '', provider: '' }, quote: NO_QUOTE, emoji: [],
 };
 
 async function loadThread(host: string, id: string, store: Store): Promise<Thread> {

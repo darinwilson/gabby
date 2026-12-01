@@ -208,6 +208,26 @@ test "a quote shows the post it quotes as a card that opens it"
   clock data
   expect text "focus-text-1" == "An older public post"
 
+test "a content warning hides the post until it's opened"
+  at "/timeline/fosstodon.org"
+  clock +1
+  clock data
+  tap "posts" into "w1"
+  expect text "warning-w1" == "Film spoilers [](emoji:blob_cat)"
+  expect tree missing "text-w1"
+  tap "unfold-w1"
+  expect text "text-w1" == "Who did it"
+  tap "unfold-w1"
+  expect tree missing "text-w1"
+
+test "a quoted post's content warning stands in for its text"
+  at "/timeline/fosstodon.org"
+  clock +1
+  clock data
+  tap "posts" into "q2"
+  expect text "quote-warning-q2" == "Film spoilers [](emoji:blob_cat)"
+  expect tree missing "quote-text-q2"
+
 test "a boosted post names who boosted it"
   clock +1
   type "server" "mastodon.art"
