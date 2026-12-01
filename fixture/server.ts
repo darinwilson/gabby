@@ -69,6 +69,7 @@ type Spec = {
   sensitive?: boolean;
   card?: (host: string) => object;
   quote?: string;
+  warning?: string;
 };
 
 const POSTS: Record<string, Spec> = {
@@ -114,6 +115,8 @@ const POSTS: Record<string, Spec> = {
     text: (host) => `<p class="quote-inline">RE: <a href="https://${host}/@ada/1">${host}/@ada/1</a></p><p>Quoting an older post</p>`,
     quote: '1',
   },
+  'w1': { text: () => 'Who did it', warning: 'Film spoilers' },
+  'q2': { text: () => 'Quoting a spoiler', quote: 'w1' },
   'e1': { text: () => 'Hello :blob_cat: and :nothere: :broken:', by: KIM, emojis: (host) => [BLOBCAT(host), BROKEN] },
   's1': { text: () => 'A picture marked sensitive', sensitive: true, media: (host) => [FILE(host, 's1', 'image', 'jpg', 'A test pattern')] },
   's2': {
@@ -128,6 +131,7 @@ const post = (id: string, host: string) => ({
   mentions: POSTS[id].mentions?.(host) ?? [],
   media_attachments: POSTS[id].media?.(host) ?? [],
   sensitive: POSTS[id].sensitive ?? false,
+  spoiler_text: POSTS[id].warning ?? '',
   card: POSTS[id].card?.(host) ?? null,
   emojis: POSTS[id].emojis?.(host) ?? [],
   quote: POSTS[id].quote ? { state: 'accepted', quoted_status: post(POSTS[id].quote!, host) } : null,
@@ -333,6 +337,8 @@ Bun.serve({
           boost('bp3', host, post('p3', host)),
           post('e1', host),
           post('q1', host),
+          post('w1', host),
+          post('q2', host),
         ] : []);
       case 'GET /api/v1/timelines/tag/birds':
         // A newer post arrives after the first read, for pull to refresh.
