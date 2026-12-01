@@ -398,44 +398,45 @@ component Gabby
                 // Below the icon without moving it, so the icon stays where the launch screen drew it.
                 row position="absolute" top="calc(50% + 84px)" left=0 right=0 justify-content="center"
                   progress color="light-dark(white, white)" aria-label="Loading" testId="launching"
-            list id="server-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-              section
-                row gap=8 align-items="center"
-                  input value=draft input=edit submit=connect placeholder="mastodon.social" aria-label="Mastodon server"
-                    inputmode="url" autocapitalize="none" autocomplete="off" enterkeyhint="go" flex=1 min-width=0 testId="server"
-                  if pending(connected)
-                    progress aria-label="Connecting" testId="connecting"
-                  else
-                    button press=connect disabled=(draft.trim() == "") buttonStyle="filled" testId="connect"
-                      text "Connect"
-                footer
-                  text (showError ? connectError : server != "" ? `Connected to ${server}.` : "Enter the address of a Mastodon server.")
-                    aria-live="polite" color=(showError ? "-exact-system-red" : "-exact-secondary-label") testId="server-hint"
-              if server != ""
-                section testId="options"
-                  if accountReady and account.supported
-                    row
-                      if pending(signedIn)
-                        progress aria-label="Logging in" testId="logging-in"
-                      else if account.signedIn
-                        button press=showFeed testId="show-feed"
-                          text "Show Home Timeline"
-                      else
-                        button press=signIn testId="log-in"
-                          text "Log In"
-                  row
-                    button press=showPublic testId="show-public"
-                      text "Show Public Timeline"
+            else
+              list id="server-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                section
+                  row gap=8 align-items="center"
+                    input value=draft input=edit submit=connect placeholder="mastodon.social" aria-label="Mastodon server"
+                      inputmode="url" autocapitalize="none" autocomplete="off" enterkeyhint="go" flex=1 min-width=0 testId="server"
+                    if pending(connected)
+                      progress aria-label="Connecting" testId="connecting"
+                    else
+                      button press=connect disabled=(draft.trim() == "") buttonStyle="filled" testId="connect"
+                        text "Connect"
                   footer
-                    text optionsHint color=(accountError != "" ? "-exact-system-red" : "-exact-secondary-label") testId="options-hint"
-              if recent.length > 0
-                section testId="recent"
-                  header
-                    text "Recent"
-                  for r in recent key=r.host
-                    link href=path("feed", r.host) testId=`recent-${r.host}`
-                      text r.host
-                      image "symbol:forward-chevron"
+                    text (showError ? connectError : server != "" ? `Connected to ${server}.` : "Enter the address of a Mastodon server.")
+                      aria-live="polite" color=(showError ? "-exact-system-red" : "-exact-secondary-label") testId="server-hint"
+                if server != ""
+                  section testId="options"
+                    if accountReady and account.supported
+                      row
+                        if pending(signedIn)
+                          progress aria-label="Logging in" testId="logging-in"
+                        else if account.signedIn
+                          button press=showFeed testId="show-feed"
+                            text "Show Home Timeline"
+                        else
+                          button press=signIn testId="log-in"
+                            text "Log In"
+                    row
+                      button press=showPublic testId="show-public"
+                        text "Show Public Timeline"
+                    footer
+                      text optionsHint color=(accountError != "" ? "-exact-system-red" : "-exact-secondary-label") testId="options-hint"
+                if recent.length > 0
+                  section testId="recent"
+                    header
+                      text "Recent"
+                    for r in recent key=r.host
+                      link href=path("feed", r.host) testId=`recent-${r.host}`
+                        text r.host
+                        image "symbol:forward-chevron"
         if e.name == "timeline" or e.name == "feed" or e.name == "tag"
           column navigationKey=`${e.id}` navigationScroll=`posts-${kind}` position="absolute" inset=0 display="flex" flex-direction="column"
             header

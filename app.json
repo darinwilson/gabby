@@ -1,5 +1,5 @@
 {
-  "$schema": "../exact-repo/scripts/app.schema.json",
+  "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Gabby",
   "short_name": "Gabby",
   "id": "com.example.gabby-be219f",
@@ -101,6 +101,11 @@
         "finding": "overlap",
         "node": "open-*",
         "why": "A post scrolling under the floating compose button; the list pads its end so the last post scrolls clear of it."
+      },
+      {
+        "finding": "target",
+        "node": "quote-q1",
+        "why": "The card starts at the window's bottom edge (y 899 of 900) in that test's final scroll, so only its first pixel row is on screen; scrolled into view it's 510x87."
       }
     ]
   }
