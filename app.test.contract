@@ -258,10 +258,12 @@ test "liking and boosting a post count it"
   expect text "reblogs-h1" == "6"
   expect text "favourites-h1" == "1"
   tap "favourite-h1"
+  expect text "favourites-h1" == "2"
   clock data
   clock data
   expect text "favourites-h1" == "2"
   tap "boost-h1"
+  expect text "reblogs-h1" == "7"
   clock data
   clock data
   expect text "reblogs-h1" == "7"
