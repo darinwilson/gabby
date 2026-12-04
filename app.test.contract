@@ -268,6 +268,42 @@ test "liking and boosting a post count it"
   clock data
   expect text "reblogs-h1" == "7"
 
+test "a like the server refuses goes back"
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  fail fetch "http://127.0.0.1:4790/mastodon.art/api/v1/statuses/h1/favourite"
+  tap "favourite-h1"
+  clock data
+  clock data
+  expect text "favourites-h1" == "1"
+
+test "liking a post twice quickly leaves it unliked"
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  tap "favourite-h1"
+  tap "favourite-h1"
+  expect text "favourites-h1" == "1"
+  clock data
+  clock data
+  clock data
+  expect text "favourites-h1" == "1"
+
 test "signed out, a post can't be liked"
   at "/timeline/fosstodon.org"
   clock +1
@@ -325,6 +361,7 @@ test "liking a post from its view counts it there and in the timeline"
   clock data
   expect text "focus-favourites-h1" == "1"
   tap "focus-favourite-h1"
+  expect text "focus-favourites-h1" == "2"
   clock data
   clock data
   expect text "focus-favourites-h1" == "2"
@@ -469,6 +506,27 @@ test "signed in, a profile can be followed and unfollowed"
   clock data
   expect text "person-follow" == "Follow"
   expect text "person-followers" == "120 followers"
+
+test "liking a post in a profile counts it at once"
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  tap "avatar-h1"
+  clock settle
+  clock data
+  expect text "person-favourites-2" == "1"
+  tap "person-favourite-2"
+  expect text "person-favourites-2" == "2"
+  clock data
+  clock data
+  expect text "person-favourites-2" == "2"
 
 test "a follow is still there when the profile is opened again"
   clock +1
