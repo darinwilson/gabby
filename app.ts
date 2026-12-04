@@ -1,5 +1,5 @@
 import { oauth, type OAuthProvider, type OAuthSession } from '@exact/oauth';
-import type { Answer, Result, Sources, Storage, Store } from './app.contract.d.ts';
+import type { Answer, Overlay, Result, Sources, Storage, Store } from './app.contract.d.ts';
 
 // The live origin is a placeholder: live, each server is reached at its own
 // origin. Tests select the fixture with `--backend`, which serves every server
@@ -895,3 +895,31 @@ const sources: Sources = {
 };
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
+
+// A like or boost shows the moment it's tapped; an answer that already has it leaves it as is.
+function acting(p: Post, action: string): Post {
+  switch (action) {
+    case 'favourite': return p.favourited ? p : { ...p, favourited: true, favourites: p.favourites + 1 };
+    case 'unfavourite': return p.favourited ? { ...p, favourited: false, favourites: Math.max(0, p.favourites - 1) } : p;
+    case 'reblog': return p.reblogged ? p : { ...p, reblogged: true, reblogs: p.reblogs + 1 };
+    case 'unreblog': return p.reblogged ? { ...p, reblogged: false, reblogs: Math.max(0, p.reblogs - 1) } : p;
+    default: return p;
+  }
+}
+
+export const overlay: Overlay = (source, args, answer, writes) => {
+  if (source !== 'loadTimeline' && source !== 'loadThread' && source !== 'loadPerson') return undefined;
+  const [host] = args as [string];
+  const acts = writes.filter(w => w.source === 'act' && (w.args as string[])[0] === host).map(w => w.args as [string, string, string]);
+  const take = (p: Post) => acts.reduce((q, [, id, action]) => (q.statusId === id ? acting(q, action) : q), p);
+  if (source === 'loadTimeline') {
+    const feed = answer as Feed;
+    return { ...feed, posts: feed.posts.map(take) } as never;
+  }
+  if (source === 'loadThread') {
+    const thread = answer as Thread;
+    return { ...thread, ancestors: thread.ancestors.map(take), post: take(thread.post), replies: thread.replies.map(take) } as never;
+  }
+  const person = answer as Person;
+  return { ...person, pinned: person.pinned.map(take), posts: person.posts.map(take) } as never;
+};
