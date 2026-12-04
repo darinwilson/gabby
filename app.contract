@@ -389,6 +389,8 @@ component Gabby
       for e in stack(nav) key=e.id
         if e.name == "instances"
           column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed or splashing ? "none" : "320") navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
+            // The splash spans the whole screen, so its icon centres where the launch screen's did.
+            -exact-safe-area=(splashing ? "none" : "auto")
             if not splashing
               header
                 text "Gabby" role="heading" aria-level=1
