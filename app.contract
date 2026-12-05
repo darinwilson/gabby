@@ -182,6 +182,36 @@ shape Viewport
   width: number
   pointer: string
 
+shape Notifier
+  id: string
+  name: string
+  avatar: string
+
+// One notification, or several of one kind about one post ("Ada and 2 others liked your post").
+shape NoteGroup
+  key: string
+  kind: string
+  // Markdown, with the first person's name in bold and its custom emoji.
+  summary: string
+  people: Notifier[]
+  accountId: string
+  statusId: string
+  text: string
+  posted: number
+  emoji: Emoji[]
+  newest: string
+  oldest: string
+
+shape Notes
+  host: string
+  groups: NoteGroup[]
+  hasNext: bool
+  newest: string
+
+shape Unread
+  host: string
+  count: number
+
 shape Instance
   domain: string
   title: string
@@ -189,7 +219,7 @@ shape Instance
   thumbnail: string
 
 routes nav
-  instances "/"
+  tab feeds "/"
     timeline "/timeline/:host"
     feed "/feed/:host"
     tag "/tag/:host/:tag"
@@ -197,6 +227,10 @@ routes nav
     account "/account/:host/:id"
     compose "/compose/:host"
     reply "/reply/:host/:id"
+  tab notifications "/notifications"
+    notePost "/notifications/post/:host/:id"
+    noteAccount "/notifications/account/:host/:id"
+    noteReply "/notifications/reply/:host/:id"
 
 component Gabby
   state draft = "" persist
@@ -234,10 +268,31 @@ component Gabby
   derive accountError = accountReady ? (account.error != "" ? account.error : signInError) : ""
   derive optionsHint = accountError != "" ? accountError : (accountReady and not account.supported ? `You can't log in to ${server} from Gabby. Login works with fosstodon.org, mastodon.social and mastodon.art.` : "")
   // The timeline nearest the top, which stays loaded and scrolled under a post opened from it.
-  derive timelines = stack(nav).filter(e => e.name == "timeline" or e.name == "feed" or e.name == "tag")
+  derive feedStack = match nav.tabs.filter(t => t.name == "feeds").at(0) { case some(t) => t.stack, case none => [] }
+  derive timelines = feedStack.filter(e => e.name == "timeline" or e.name == "feed" or e.name == "tag")
   derive shown = match timelines.at(-1) { case some(e) => e, case none => top(nav) }
   derive home = shown.name == "feed"
-  derive inFeed = stack(nav).map(e => e.name == "feed").includes(true)
+  derive inFeed = feedStack.map(e => e.name == "feed").includes(true)
+  // Notifications are the signed-in account's on the server whose Home timeline is open.
+  derive noteHost = match feedStack.filter(e => e.name == "feed").at(-1) { case some(e) => e.params.host, case none => "" }
+  derive showTabs = noteHost != "" and not splashing
+  state notesOpened = false
+  // Counts polls of the unread count.
+  state ticks = 0
+  resource unread = loadUnread(noteHost, ticks) when noteHost != "" as shape Unread else empty()
+  derive unreadCount = unread.host == noteHost ? unread.count : 0
+  resource notes = loadNotifications(noteHost) when noteHost != "" and (notesOpened or nav.tab == "notifications") as shape Notes else empty() transient
+  mutation notesReloaded as shape Reply refreshes notes
+  mutation notesMore as shape Reply refreshes notes
+  mutation markedRead as shape Reply refreshes unread
+  // The newest notification marked read, so each is marked once.
+  state marked = ""
+  derive newestNote = notes.host == noteHost ? notes.newest : ""
+  derive notesError = match failure(notes) { case some(f) => (f.code == "auth-expired" ? "Log in again to see your notifications." : "Couldn't load your notifications."), case none => "" }
+  task polling when noteHost != ""
+    every(60000, tick)
+  task marking when nav.tab == "notifications" and newestNote != "" and newestNote != marked
+    after(1, seeNotes)
   derive tag = shown.name == "tag" ? shown.params.tag : ""
   derive host = shown.name == "timeline" or home or tag != "" ? shown.params.host : ""
   derive feedName = feedKind == "local" ? "Local" : feedKind == "public" ? "Federated" : "Home"
@@ -291,7 +346,7 @@ component Gabby
     lastHost = server
     nav = go(nav, path("feed", server))
   action afterCheck
-    if top(nav).name == "instances" and recent.map(r => r.host).includes(lastHost)
+    if top(nav).name == "feeds" and recent.map(r => r.host).includes(lastHost)
       opening = lastHost
     else
       launched = true
@@ -332,12 +387,12 @@ component Gabby
     if p.statusId != ""
       nav = push(nav, path("post", host, p.statusId))
   action showPost(h: string, id: string)
-    nav = push(nav, path("post", h, id))
+    nav = push(nav, nav.tab == "notifications" ? path("notePost", h, id) : path("post", h, id))
   action openAccount(p: Post)
     if p.accountId != ""
       nav = push(nav, path("account", host, p.accountId))
   action showAccount(h: string, id: string)
-    nav = push(nav, path("account", h, id))
+    nav = push(nav, nav.tab == "notifications" ? path("noteAccount", h, id) : path("account", h, id))
   action postChanged
     changes = changes + 1
   action reloadFeed(k: string)
@@ -375,7 +430,7 @@ component Gabby
     if p.statusId != ""
       nav = push(nav, path("reply", host, p.statusId))
   action showReply(h: string, id: string)
-    nav = push(nav, path("reply", h, id))
+    nav = push(nav, nav.tab == "notifications" ? path("noteReply", h, id) : path("reply", h, id))
   action cancelReply(h: string, id: string)
     send discarded = discardDraft(h, id)
     nav = back(nav)
@@ -383,137 +438,182 @@ component Gabby
     nav = back(nav)
     wrote = wrote + 1
     changes = changes + 1
+  action pick(name: string)
+    nav = select(nav, name)
+    if name == "notifications"
+      notesOpened = true
+      if unreadCount > 0 and notes.host == noteHost and not pending(notesReloaded)
+        send notesReloaded = reloadNotifications(noteHost)
+  action tick
+    ticks = ticks + 1
+  action seeNotes
+    marked = newestNote
+    send markedRead = markRead(noteHost, newestNote)
+  action reloadNotes
+    if not pending(notesReloaded)
+      send notesReloaded = reloadNotifications(noteHost)
+  action moreNotes
+    if notes.hasNext and not pending(notesMore)
+      send notesMore = moreNotifications(noteHost)
+  action retryNotes
+    refresh notes
+  action openNote(g: NoteGroup)
+    if g.statusId != ""
+      nav = push(nav, path("notePost", noteHost, g.statusId))
+    else if g.accountId != ""
+      nav = push(nav, path("noteAccount", noteHost, g.accountId))
 
   view
-    main testId="root" navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
-      for e in stack(nav) key=e.id
-        if e.name == "instances"
-          column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit=(inFeed or splashing ? "none" : "320") navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
-            // The splash spans the whole screen, so its icon centres where the launch screen's did.
-            -exact-safe-area=(splashing ? "none" : "auto")
-            if not splashing
-              header
-                text "Gabby" role="heading" aria-level=1
-            if splashing
-              column position="absolute" inset=0 z-index=1 background-color="light-dark(#4338ca, #4338ca)" display="flex" align-items="center" justify-content="center" testId="splash"
-                image "assets/icon.png" width=120 height=120 aria-label="Gabby"
-                // Below the icon without moving it, so the icon stays where the launch screen drew it.
-                row position="absolute" top="calc(50% + 84px)" left=0 right=0 justify-content="center"
-                  progress color="light-dark(white, white)" aria-label="Loading" testId="launching"
-            else
-              list id="server-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                section
-                  row gap=8 align-items="center"
-                    input value=draft input=edit submit=connect placeholder="mastodon.social" aria-label="Mastodon server"
-                      inputmode="url" autocapitalize="none" autocomplete="off" enterkeyhint="go" flex=1 min-width=0 testId="server"
-                    if pending(connected)
-                      progress aria-label="Connecting" testId="connecting"
-                    else
-                      button press=connect disabled=(draft.trim() == "") buttonStyle="filled" testId="connect"
-                        text "Connect"
-                  footer
-                    text (showError ? connectError : server != "" ? `Connected to ${server}.` : "Enter the address of a Mastodon server.")
-                      aria-live="polite" color=(showError ? "-exact-system-red" : "-exact-secondary-label") testId="server-hint"
-                if server != ""
-                  section testId="options"
-                    if accountReady and account.supported
-                      row
-                        if pending(signedIn)
-                          progress aria-label="Logging in" testId="logging-in"
-                        else if account.signedIn
-                          button press=showFeed testId="show-feed"
-                            text "Show Home Timeline"
-                        else
-                          button press=signIn testId="log-in"
-                            text "Log In"
-                    row
-                      button press=showPublic testId="show-public"
-                        text "Show Public Timeline"
-                    footer
-                      text optionsHint color=(accountError != "" ? "-exact-system-red" : "-exact-secondary-label") testId="options-hint"
-                if recent.length > 0
-                  section testId="recent"
+    main testId="root" navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%" display="flex" flex-direction="column"
+      column flex=1 min-height=0 position="relative"
+        for t in nav.tabs key=t.name
+          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
+            for e in t.stack key=e.id
+              if e.name == "feeds"
+                column navigationKey=`${e.id}` navigationScroll="server-form" navigationSplit="none" navigationBar=(splashing ? "none" : "auto") position="absolute" inset=0 display="flex" flex-direction="column"
+                  // The splash spans the whole screen, so its icon centres where the launch screen's did.
+                  -exact-safe-area=(splashing ? "none" : "auto")
+                  if not splashing
                     header
-                      text "Recent"
-                    for r in recent key=r.host
-                      link href=path("feed", r.host) testId=`recent-${r.host}`
-                        text r.host
-                        image "symbol:forward-chevron"
-        if e.name == "timeline" or e.name == "feed" or e.name == "tag"
-          column navigationKey=`${e.id}` navigationScroll=`posts-${kind}` position="absolute" inset=0 display="flex" flex-direction="column"
-            header
-              if e.name == "tag"
-                button id="back" press=back testId="back"
-                  text "Back"
-              // Mac's toolbar can't place a pressable title, so only touch screens get one.
-              if touch
-                button press=toTop testId="timeline-title-button"
-                  text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
-              else
-                text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
-              if e.name == "feed"
-                button popovertarget="timeline-menu" aria-label=`Switch Timeline, ${feedName}` testId="timeline-switcher"
-                  image "symbol:layers"
-            if e.name == "feed"
-              column id="timeline-menu" popover="auto" role="menu"
-                button role="menuitemradio" aria-checked=(feedKind == "home") press=pickTimeline("home") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-home"
-                  text "Home"
-                button role="menuitemradio" aria-checked=(feedKind == "local") press=pickTimeline("local") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-local"
-                  text "Local"
-                button role="menuitemradio" aria-checked=(feedKind == "public") press=pickTimeline("public") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-federated"
-                  text "Federated"
-            // Before the posts so VoiceOver reaches it first; z-index keeps it drawn above them.
-            if not wide and canPost
-              button press=compose aria-label="New post" appearance="none" background-color="-exact-label" color="-exact-background" position="absolute" right=16 bottom=24 z-index=1
-                width=56 height=56 border-radius=28 padding=0 display="flex" align-items="center" justify-content="center" box-shadow="0 2px 8px rgba(0, 0, 0, 0.3)" testId="compose-fab"
-                image "symbol:compose" font-size="min(-exact-title3, 28px)"
-            row flex=1 min-height=0
-              if wide and instance.domain == host
-                aside width=(centered ? "calc(50% - 300px)" : "18.75rem") flex-shrink=0 overflow-y="auto" box-sizing="border-box" padding=16 testId="instance"
-                  column width="100%" max-width="18.75rem" margin-left="auto" margin-right="auto" gap=12 display="flex" flex-direction="column"
-                    if home and profile.host == host
-                      row gap=12 align-items="center" testId="profile"
-                        image profile.avatar width=44 height=44 border-radius=22 object-fit="cover" alt=""
-                        column flex=1 min-width=0 gap=2
-                          text profile.name overflow-wrap="break-word" font-weight=600 testId="profile-name"
-                          text profile.handle overflow-wrap="break-word" font="-exact-footnote" color="-exact-secondary-label" testId="profile-handle"
-                    if canPost
-                      Composer(host=host, prefix="side-", replyTo="", start="", startVisibility="public", widest="public", done=postChanged)
-                    if instance.thumbnail != ""
-                      image instance.thumbnail width="100%" aspect-ratio="1.91" object-fit="cover" border-radius=12 alt=""
-                    text instance.title font="-exact-title2" font-weight=700 overflow-wrap="break-word" testId="instance-title"
-                    link href=`https://${instance.domain}` testId="instance-url"
-                      text `https://${instance.domain}` overflow-wrap="break-word"
-                    text instance.description white-space="pre-line" color="-exact-secondary-label" overflow-wrap="break-word" testId="instance-description"
-                    if home
-                      button press=switchInstance buttonStyle="bordered" testId="switch-instance"
-                        text "Switch Instance"
-              column flex=1 min-width=0 position="relative"
-                if home
-                  if visited.includes("home")
-                    FeedList(timeline=homeFeed, kind="home", shown=(kind == "home"), waiting=pending(homeFeed), error=homeError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "home"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "home"), retry=postChanged)
-                  if visited.includes("local")
-                    FeedList(timeline=localFeed, kind="local", shown=(kind == "local"), waiting=pending(localFeed), error=localError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "local"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "local"), retry=postChanged)
-                  if visited.includes("public")
-                    FeedList(timeline=federatedFeed, kind="public", shown=(kind == "public"), waiting=pending(federatedFeed), error=federatedError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "public"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "public"), retry=postChanged)
-                else
-                  FeedList(timeline=otherFeed, kind=kind, shown=true, waiting=pending(otherFeed), error=otherError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == kind), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == kind), retry=postChanged)
-              if centered and instance.domain == host
-                column width="calc(50% - 300px)" flex-shrink=0 testId="centered-spacer"
-        if e.name == "post"
-          PostView(route=`${e.id}`, host=e.params.host, id=e.params.id, wide=wide, wrote=wrote, back=back, show=showPost, person=showAccount, reply=showReply, openTag=openTag, changed=postChanged, zoom=zoom)
-        if e.name == "compose"
-          column navigationKey=`${e.id}` navigationScroll="compose" position="absolute" inset=0 display="flex" flex-direction="column"
-            header
-              button id="back" press=cancelCompose(e.params.host) testId="compose-back"
-                text "Cancel"
-              text "New Post" role="heading" aria-level=2 testId="compose-title"
-            column flex=1 min-height=0 overflow-y="auto" padding=16 width="100%" max-width="37.5rem" margin-left="auto" margin-right="auto" box-sizing="border-box"
-              Composer(host=e.params.host, prefix="", replyTo="", start="", startVisibility="public", widest="public", done=composed)
-        if e.name == "account"
-          PersonView(route=`${e.id}`, host=e.params.host, id=e.params.id, wide=wide, wrote=wrote, back=back, show=showPost, person=showAccount, reply=showReply, openTag=openTag, changed=postChanged, zoom=zoom)
-        if e.name == "reply"
-          ReplyView(route=`${e.id}`, host=e.params.host, id=e.params.id, cancel=cancelReply, done=replied)
+                      text "Gabby" role="heading" aria-level=1
+                  if splashing
+                    column position="absolute" inset=0 z-index=1 background-color="light-dark(#4338ca, #4338ca)" display="flex" align-items="center" justify-content="center" testId="splash"
+                      image "assets/icon.png" width=120 height=120 aria-label="Gabby"
+                      // Below the icon without moving it, so the icon stays where the launch screen drew it.
+                      row position="absolute" top="calc(50% + 84px)" left=0 right=0 justify-content="center"
+                        progress color="light-dark(white, white)" aria-label="Loading" testId="launching"
+                  else
+                    list id="server-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                      section
+                        row gap=8 align-items="center"
+                          input value=draft input=edit submit=connect placeholder="mastodon.social" aria-label="Mastodon server"
+                            inputmode="url" autocapitalize="none" autocomplete="off" enterkeyhint="go" flex=1 min-width=0 testId="server"
+                          if pending(connected)
+                            progress aria-label="Connecting" testId="connecting"
+                          else
+                            button press=connect disabled=(draft.trim() == "") buttonStyle="filled" testId="connect"
+                              text "Connect"
+                        footer
+                          text (showError ? connectError : server != "" ? `Connected to ${server}.` : "Enter the address of a Mastodon server.")
+                            aria-live="polite" color=(showError ? "-exact-system-red" : "-exact-secondary-label") testId="server-hint"
+                      if server != ""
+                        section testId="options"
+                          if accountReady and account.supported
+                            row
+                              if pending(signedIn)
+                                progress aria-label="Logging in" testId="logging-in"
+                              else if account.signedIn
+                                button press=showFeed testId="show-feed"
+                                  text "Show Home Timeline"
+                              else
+                                button press=signIn testId="log-in"
+                                  text "Log In"
+                          row
+                            button press=showPublic testId="show-public"
+                              text "Show Public Timeline"
+                          footer
+                            text optionsHint color=(accountError != "" ? "-exact-system-red" : "-exact-secondary-label") testId="options-hint"
+                      if recent.length > 0
+                        section testId="recent"
+                          header
+                            text "Recent"
+                          for r in recent key=r.host
+                            link href=path("feed", r.host) testId=`recent-${r.host}`
+                              text r.host
+                              image "symbol:forward-chevron"
+              if e.name == "timeline" or e.name == "feed" or e.name == "tag"
+                column navigationKey=`${e.id}` navigationScroll=`posts-${kind}` position="absolute" inset=0 display="flex" flex-direction="column"
+                  header
+                    if e.name == "tag"
+                      button id="back" press=back testId="back"
+                        text "Back"
+                    // Mac's toolbar can't place a pressable title, so only touch screens get one.
+                    if touch
+                      button press=toTop testId="timeline-title-button"
+                        text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
+                    else
+                      text (e.name == "feed" ? feedName : e.name == "tag" ? `#${e.params.tag}` : "Public") role="heading" aria-level=2 testId="timeline-title"
+                    if e.name == "feed"
+                      button popovertarget="timeline-menu" aria-label=`Switch Timeline, ${feedName}` testId="timeline-switcher"
+                        image "symbol:layers"
+                  if e.name == "feed"
+                    column id="timeline-menu" popover="auto" role="menu"
+                      button role="menuitemradio" aria-checked=(feedKind == "home") press=pickTimeline("home") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-home"
+                        text "Home"
+                      button role="menuitemradio" aria-checked=(feedKind == "local") press=pickTimeline("local") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-local"
+                        text "Local"
+                      button role="menuitemradio" aria-checked=(feedKind == "public") press=pickTimeline("public") popovertarget="timeline-menu" popovertargetaction="hide" testId="pick-federated"
+                        text "Federated"
+                  // Before the posts so VoiceOver reaches it first; z-index keeps it drawn above them.
+                  if not wide and canPost
+                    button press=compose aria-label="New post" appearance="none" background-color="-exact-label" color="-exact-background" position="absolute" right=16 bottom=24 z-index=1
+                      width=56 height=56 border-radius=28 padding=0 display="flex" align-items="center" justify-content="center" box-shadow="0 2px 8px rgba(0, 0, 0, 0.3)" testId="compose-fab"
+                      image "symbol:compose" font-size="min(-exact-title3, 28px)"
+                  row flex=1 min-height=0
+                    if wide and instance.domain == host
+                      aside width=(centered ? "calc(50% - 300px)" : "18.75rem") flex-shrink=0 overflow-y="auto" box-sizing="border-box" padding=16 testId="instance"
+                        column width="100%" max-width="18.75rem" margin-left="auto" margin-right="auto" gap=12 display="flex" flex-direction="column"
+                          if home and profile.host == host
+                            row gap=12 align-items="center" testId="profile"
+                              image profile.avatar width=44 height=44 border-radius=22 object-fit="cover" alt=""
+                              column flex=1 min-width=0 gap=2
+                                text profile.name overflow-wrap="break-word" font-weight=600 testId="profile-name"
+                                text profile.handle overflow-wrap="break-word" font="-exact-footnote" color="-exact-secondary-label" testId="profile-handle"
+                          if canPost
+                            Composer(host=host, prefix="side-", replyTo="", start="", startVisibility="public", widest="public", done=postChanged)
+                          if instance.thumbnail != ""
+                            image instance.thumbnail width="100%" aspect-ratio="1.91" object-fit="cover" border-radius=12 alt=""
+                          text instance.title font="-exact-title2" font-weight=700 overflow-wrap="break-word" testId="instance-title"
+                          link href=`https://${instance.domain}` testId="instance-url"
+                            text `https://${instance.domain}` overflow-wrap="break-word"
+                          text instance.description white-space="pre-line" color="-exact-secondary-label" overflow-wrap="break-word" testId="instance-description"
+                          if home
+                            button press=switchInstance buttonStyle="bordered" testId="switch-instance"
+                              text "Switch Instance"
+                    column flex=1 min-width=0 position="relative"
+                      if home
+                        if visited.includes("home")
+                          FeedList(timeline=homeFeed, kind="home", shown=(kind == "home"), waiting=pending(homeFeed), error=homeError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "home"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "home"), retry=postChanged)
+                        if visited.includes("local")
+                          FeedList(timeline=localFeed, kind="local", shown=(kind == "local"), waiting=pending(localFeed), error=localError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "local"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "local"), retry=postChanged)
+                        if visited.includes("public")
+                          FeedList(timeline=federatedFeed, kind="public", shown=(kind == "public"), waiting=pending(federatedFeed), error=federatedError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == "public"), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == "public"), retry=postChanged)
+                      else
+                        FeedList(timeline=otherFeed, kind=kind, shown=true, waiting=pending(otherFeed), error=otherError, host=host, tag=tag, wide=wide, paging=(pending(more) and paging == kind), open=openPost, profile=openAccount, reply=replyTo, openTag=openTag, zoom=zoom, boost=boost, favourite=favourite, more=loadMore, refresh=reloadFeed, refreshing=(pending(reloaded) and reloading == kind), retry=postChanged)
+                    if centered and instance.domain == host
+                      column width="calc(50% - 300px)" flex-shrink=0 testId="centered-spacer"
+              if e.name == "post" or e.name == "notePost"
+                PostView(route=`${e.id}`, host=e.params.host, id=e.params.id, wide=wide, wrote=wrote, back=back, show=showPost, person=showAccount, reply=showReply, openTag=openTag, changed=postChanged, zoom=zoom)
+              if e.name == "compose"
+                column navigationKey=`${e.id}` navigationScroll="compose" position="absolute" inset=0 display="flex" flex-direction="column"
+                  header
+                    button id="back" press=cancelCompose(e.params.host) testId="compose-back"
+                      text "Cancel"
+                    text "New Post" role="heading" aria-level=2 testId="compose-title"
+                  column flex=1 min-height=0 overflow-y="auto" padding=16 width="100%" max-width="37.5rem" margin-left="auto" margin-right="auto" box-sizing="border-box"
+                    Composer(host=e.params.host, prefix="", replyTo="", start="", startVisibility="public", widest="public", done=composed)
+              if e.name == "account" or e.name == "noteAccount"
+                PersonView(route=`${e.id}`, host=e.params.host, id=e.params.id, wide=wide, wrote=wrote, back=back, show=showPost, person=showAccount, reply=showReply, openTag=openTag, changed=postChanged, zoom=zoom)
+              if e.name == "reply" or e.name == "noteReply"
+                ReplyView(route=`${e.id}`, host=e.params.host, id=e.params.id, cancel=cancelReply, done=replied)
+              if e.name == "notifications"
+                column navigationKey=`${e.id}` navigationScroll="notes" position="absolute" inset=0 display="flex" flex-direction="column"
+                  header
+                    text "Notifications" role="heading" aria-level=2 testId="notes-title"
+                  column flex=1 min-height=0 position="relative"
+                    NoteList(notes=notes, host=noteHost, waiting=pending(notes), paging=pending(notesMore), error=(noteHost == "" ? "Open your Home timeline to see its notifications." : notesError), wide=wide,
+                      open=openNote, more=moreNotes, refresh=reloadNotes, refreshing=pending(notesReloaded), retry=retryNotes)
+      // Only once a Home timeline is open, since notifications are its account's.
+      row role="tablist" display=(showTabs ? "flex" : "none") testId="tabs"
+        button role="tab" aria-controls="panel-feeds" aria-selected=(nav.tab == "feeds") press=pick("feeds") testId="tab-feeds" flex=1
+          image "symbol:feeds"
+          text "Feeds"
+        button role="tab" aria-controls="panel-notifications" aria-selected=(nav.tab == "notifications") press=pick("notifications") testId="tab-notifications" flex=1
+          image "symbol:notifications"
+          text "Notifications"
+          if unreadCount > 0
+            row background-color="-exact-system-red" border-radius=12
+              text (unreadCount > 99 ? "99+" : `${unreadCount}`) font-variant-numeric="tabular-nums" testId="unread"
 
       // At the root, outside every route, so the safe-area inset is the screen's.
       dialog id="lightbox" aria-label="Pictures" closedby="any" close=closed width="100vw" height="100vh" max-width="100vw" max-height="100vh"
@@ -577,6 +677,84 @@ component FeedList
           estimated-item-height=120 reachend=loadMore reach-margin="100%" padding-bottom=(not wide and timeline.signedIn ? 96 : 0)
           for p in rows key=p.id
             PostRow(p=p, wide=wide, signedIn=timeline.signedIn, prefix=(shown ? "" : `${kind}-`), open=open, profile=profile, reply=reply, boost=boost, favourite=favourite, openTag=openTag, zoom=zoom, focused=false)
+
+// The signed-in account's notifications, grouped as Mastodon groups them.
+component NoteList
+  props
+    notes: Notes
+    host: string
+    wide: bool
+    waiting: bool
+    paging: bool
+    error: string
+    open: action
+    more: action
+    refresh: action
+    refreshing: bool
+    retry: action
+  derive groups = notes.host == host ? notes.groups : []
+
+  action loadMore
+    if notes.hasNext and not waiting and not paging
+      more()
+
+  view
+    column position="absolute" inset=0 display="flex" flex-direction="column"
+      if error != "" and groups.length == 0
+        column padding=16 gap=12 align-items="center"
+          text error text-align="center" testId="notes-error"
+          if host != ""
+            button press=retry buttonStyle="bordered" testId="notes-retry"
+              text "Try Again"
+      else if groups.length == 0 and waiting
+        column padding=16 align-items="center"
+          progress aria-label="Loading" testId="notes-loading"
+      else if groups.length == 0
+        text "No notifications yet." padding=16 text-align="center" color="-exact-secondary-label" testId="notes-empty"
+      else
+        list id="notes" testId="notes" virtualized=true appearance="none" flex=1 min-height=0 refresh=refresh refreshing=refreshing
+          estimated-item-height=96 reachend=loadMore reach-margin="100%"
+          for g in groups key=g.key
+            NoteRow(g=g, wide=wide, open=open)
+          if paging
+            column padding=16 align-items="center"
+              progress aria-label="Loading" testId="notes-more"
+
+// One notification group: an icon for its kind, who did it, and the post it's about.
+component NoteRow
+  props
+    g: NoteGroup
+    wide: bool
+    open: action
+  resource motion = exactViewport() as shape Motion
+  derive faces = g.emoji.map(e => emojiFace(e, motion.prefersReducedMotion))
+  derive icon = (g.kind == "mention" ? "symbol:at" : g.kind == "favourite" ? "symbol:star-fill" : g.kind == "reblog" ? "symbol:repeat"
+    : g.kind == "follow" or g.kind == "follow_request" ? "symbol:follow" : g.kind == "poll" ? "symbol:chart" : g.kind == "quote" ? "symbol:quote"
+    : g.kind == "update" or g.kind == "quoted_update" ? "symbol:pencil" : "symbol:notifications")
+  derive tint = (g.kind == "favourite" ? "light-dark(#b45309, #ff9f0a)" : g.kind == "reblog" ? "light-dark(#1a7f37, #30d158)"
+    : g.kind == "mention" or g.kind == "follow" or g.kind == "follow_request" ? "light-dark(#4338ca, #a5b4fc)" : "-exact-secondary-label")
+  action pressed
+    open(g)
+
+  view
+    row press=pressed gap=12 padding=(wide ? 16 : 12) align-items="flex-start" width="100%" box-sizing="border-box" max-width=(wide ? "600px" : "none") margin-left="auto" margin-right="auto"
+      border-style="solid" border-color="-exact-separator" border-width=(wide ? "0 1px 1px" : "0 0 1px") testId=`note-${g.key}`
+      column width=44 flex-shrink=0 align-items="flex-end" padding-top=4
+        image icon aria-hidden=true font="-exact-title3" color=tint testId=`note-icon-${g.key}`
+      column flex=1 min-width=0 gap=6
+        if g.people.length > 0
+          row gap=4 flex-wrap="wrap"
+            for a in g.people.slice(0, 8) key=a.id
+              if a.avatar != ""
+                image a.avatar width=32 height=32 border-radius=16 object-fit="cover" alt=""
+              else
+                column width=32 height=32 border-radius=16 background-color="-exact-fill"
+        text g.summary markup="markdown" atoms="emoji" atomFaces=faces font="-exact-callout" overflow-wrap="break-word" testId=`note-summary-${g.key}`
+        if g.posted > 0
+          time datetime=g.posted format="relative" font="-exact-footnote" color="-exact-secondary-label"
+        if g.text != ""
+          text g.text markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" line-height=1.35 font="-exact-callout"
+            color=(g.kind == "mention" ? "-exact-label" : "-exact-secondary-label") line-clamp=(g.kind == "mention" ? 0 : 3) testId=`note-text-${g.key}`
 
 // A post and the posts around it: what it replies to above, its replies below.
 component PostView

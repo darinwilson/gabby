@@ -147,6 +147,20 @@ const descendants = (id: string) => Object.keys(POSTS).filter((other) => ancesto
 const following = new Set<string>();
 const requested = new Set<string>();
 let birdsRead = 0;
+// The newest notification read; two of the four groups below are newer.
+let lastRead = 20;
+
+const GRACE = (host: string) => ({ id: 'grace', username: 'grace', acct: `grace@${host}`, display_name: 'Grace', avatar: '' });
+const ADA_SAMPLE = (host: string) => ({ id: 'ada', username: 'ada', acct: `ada@${host}`, display_name: 'Ada', avatar: '' });
+// As Mastodon 4.3 groups them, newest first: a mention, three likes of one post, a boost, two follows.
+const NOTIFICATION_GROUPS = [
+  { group_key: 'ungrouped-40', notifications_count: 1, type: 'mention', most_recent_notification_id: 40, page_min_id: '40', page_max_id: '40', latest_page_notification_at: POSTED, sample_account_ids: ['ada'], status_id: 'h1' },
+  { group_key: 'favourite-m1', notifications_count: 3, type: 'favourite', most_recent_notification_id: 30, page_min_id: '28', page_max_id: '30', latest_page_notification_at: POSTED, sample_account_ids: ['grace', 'kim', 'ada'], status_id: 'm1' },
+  { group_key: 'reblog-m1', notifications_count: 1, type: 'reblog', most_recent_notification_id: 20, page_min_id: '20', page_max_id: '20', latest_page_notification_at: POSTED, sample_account_ids: ['grace'], status_id: 'm1' },
+  { group_key: 'follow-10', notifications_count: 2, type: 'follow', most_recent_notification_id: 10, page_min_id: '9', page_max_id: '10', latest_page_notification_at: POSTED, sample_account_ids: ['lin', 'ada'], status_id: null },
+  // A kind Gabby doesn't show.
+  { group_key: 'ungrouped-5', notifications_count: 1, type: 'admin.sign_up', most_recent_notification_id: 5, page_min_id: '5', page_max_id: '5', latest_page_notification_at: POSTED, sample_account_ids: ['ada'], status_id: null },
+];
 
 // Ada's profile, as her own server describes her (so her acct has no domain).
 const ADA = (host: string) => ({
@@ -351,6 +365,22 @@ Bun.serve({
           post('l1', host),
           post('m1', host),
         ] : []);
+      case 'GET /api/v2/notifications':
+        if (!authorized(req)) return unauthorized();
+        return json(firstPage ? {
+          accounts: [ADA_SAMPLE(host), GRACE(host), KIM(host), LIN(host)],
+          statuses: [post('h1', host), post('m1', host)],
+          notification_groups: NOTIFICATION_GROUPS,
+        } : { accounts: [], statuses: [], notification_groups: [] });
+      case 'GET /api/v2/notifications/unread_count':
+        if (!authorized(req)) return unauthorized();
+        return json({ count: NOTIFICATION_GROUPS.filter((g) => g.most_recent_notification_id > lastRead).length });
+      case 'POST /api/v1/markers': {
+        if (!authorized(req)) return unauthorized();
+        const body = await req.json();
+        lastRead = Number(body.notifications?.last_read_id ?? lastRead);
+        return json({ notifications: { last_read_id: String(lastRead), version: 1, updated_at: POSTED } });
+      }
       case 'GET /api/v1/accounts/verify_credentials':
         if (!authorized(req)) return unauthorized();
         return json(ME);
