@@ -1084,3 +1084,71 @@ test "a boost shows the boosted post's pictures"
   clock settle
   expect tree has "image-bp3-g1"
   expect tree has "image-bp3-g2"
+
+test "the tab bar shows only once a Home timeline is open"
+  at "/timeline/fosstodon.org"
+  clock +1
+  clock data
+  expect layout "tabs" height == 0
+
+test "notifications show grouped, and the tab counts the unread until they're seen"
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  expect text "unread" == "2"
+  tap "tab-notifications"
+  clock data
+  clock settle
+  expect text "note-summary-ungrouped-40" == "**Ada** mentioned you"
+  expect text "note-text-ungrouped-40" == "[@lin](<account:/account/mastodon.art/lin>) have a look"
+  expect text "note-summary-favourite-m1" == "**Grace** and 2 others liked your post"
+  expect text "note-text-favourite-m1" == "A post of your own"
+  expect text "note-summary-reblog-m1" == "**Grace** boosted your post"
+  expect text "note-summary-follow-10" == "**Lin** and 1 other followed you"
+  expect tree missing "note-ungrouped-5"
+  clock +1
+  clock data
+  clock settle
+  expect tree missing "unread"
+
+test "a notification opens its post, and a follow opens who followed"
+  clock +1
+  type "server" "mastodon.art"
+  tap "connect"
+  clock data
+  clock data
+  tap "log-in"
+  authorize
+  clock data
+  clock settle
+  clock data
+  tap "tab-notifications"
+  clock data
+  clock settle
+  tap "note-favourite-m1"
+  clock settle
+  clock data
+  expect text "focus-text-m1" == "A post of your own"
+  tap "post-back"
+  clock settle
+  tap "note-follow-10"
+  clock settle
+  clock data
+  expect text "person-title" == "Lin"
+  tap "person-back"
+  clock settle
+  tap "note-text-ungrouped-40" drag 0 0 from 15 10
+  clock settle
+  clock data
+  expect tree missing "focus-text-n1"
+  expect text "person-title" == "Lin"
+  tap "tab-feeds"
+  clock settle
+  expect text "timeline-title" == "Home"
