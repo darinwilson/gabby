@@ -63,7 +63,7 @@ type Spec = {
   parent?: string;
   by?: (host: string) => ReturnType<typeof LIN> & { emojis?: object[] };
   emojis?: (host: string) => object[];
-  mentions?: (host: string) => { id: string; acct: string }[];
+  mentions?: (host: string) => { id: string; acct: string; url?: string }[];
   visibility?: string;
   media?: (host: string) => object[];
   sensitive?: boolean;
@@ -79,6 +79,10 @@ const POSTS: Record<string, Spec> = {
   'c2': { text: () => 'A reply to the reply', parent: 'c1' },
   'h1': { text: () => 'A post from someone you follow', mentions: (host) => [{ id: 'grace', acct: `grace@${host}` }, { id: 'me', acct: 'darin' }] },
   'b1': { text: () => 'A post someone you follow boosted' },
+  'n1': {
+    text: (host) => `<p><span class="h-card"><a href="https://${host}/@lin" class="u-url mention">@<span>lin</span></a></span> have a look</p>`,
+    mentions: (host) => [{ id: 'lin', acct: 'lin', url: `https://${host}/@lin` }],
+  },
   'l1': { text: () => 'A post from a locked account', by: LIN, visibility: 'private' },
   'm1': { text: () => 'A post of your own', by: () => ME },
   'p3': {
@@ -154,7 +158,7 @@ const GRACE = (host: string) => ({ id: 'grace', username: 'grace', acct: `grace@
 const ADA_SAMPLE = (host: string) => ({ id: 'ada', username: 'ada', acct: `ada@${host}`, display_name: 'Ada', avatar: '' });
 // As Mastodon 4.3 groups them, newest first: a mention, three likes of one post, a boost, two follows.
 const NOTIFICATION_GROUPS = [
-  { group_key: 'ungrouped-40', notifications_count: 1, type: 'mention', most_recent_notification_id: 40, page_min_id: '40', page_max_id: '40', latest_page_notification_at: POSTED, sample_account_ids: ['ada'], status_id: 'h1' },
+  { group_key: 'ungrouped-40', notifications_count: 1, type: 'mention', most_recent_notification_id: 40, page_min_id: '40', page_max_id: '40', latest_page_notification_at: POSTED, sample_account_ids: ['ada'], status_id: 'n1' },
   { group_key: 'favourite-m1', notifications_count: 3, type: 'favourite', most_recent_notification_id: 30, page_min_id: '28', page_max_id: '30', latest_page_notification_at: POSTED, sample_account_ids: ['grace', 'kim', 'ada'], status_id: 'm1' },
   { group_key: 'reblog-m1', notifications_count: 1, type: 'reblog', most_recent_notification_id: 20, page_min_id: '20', page_max_id: '20', latest_page_notification_at: POSTED, sample_account_ids: ['grace'], status_id: 'm1' },
   { group_key: 'follow-10', notifications_count: 2, type: 'follow', most_recent_notification_id: 10, page_min_id: '9', page_max_id: '10', latest_page_notification_at: POSTED, sample_account_ids: ['lin', 'ada'], status_id: null },
@@ -369,7 +373,7 @@ Bun.serve({
         if (!authorized(req)) return unauthorized();
         return json(firstPage ? {
           accounts: [ADA_SAMPLE(host), GRACE(host), KIM(host), LIN(host)],
-          statuses: [post('h1', host), post('m1', host)],
+          statuses: [post('n1', host), post('m1', host)],
           notification_groups: NOTIFICATION_GROUPS,
         } : { accounts: [], statuses: [], notification_groups: [] });
       case 'GET /api/v2/notifications/unread_count':

@@ -191,7 +191,7 @@ const INLINE: Record<string, string> = { strong: '**', b: '**', em: '*', i: '*',
 
 // Mastodon's post HTML is a small allowlist (p, br, a, span, strong, em, del, code, pre,
 // blockquote, ul, ol, li), which maps onto Markdown; other tags keep only their text.
-function markdown(html: string, host: string, emojis: EmojiJson[] = []): string {
+function markdown(html: string, host: string, emojis: EmojiJson[] = [], mentions: Status['mentions'] = []): string {
   type Frame = { tag: string; out: string; href?: string; skip?: boolean; ellipsis?: boolean; index?: number };
   const stack: Frame[] = [{ tag: '', out: '' }];
   const top = () => stack[stack.length - 1];
@@ -210,7 +210,7 @@ function markdown(html: string, host: string, emojis: EmojiJson[] = []): string 
       stack.push({
         tag,
         out: '',
-        href: tag === 'a' ? link(decode(/href="([^"]*)"/i.exec(attrs)?.[1] ?? ''), cls, host) : undefined,
+        href: tag === 'a' ? link(decode(/href="([^"]*)"/i.exec(attrs)?.[1] ?? ''), cls, host, mentions) : undefined,
         skip: tag === 'span' && cls.includes('invisible'),
         ellipsis: tag === 'span' && cls.includes('ellipsis'),
         index: 0,
@@ -242,10 +242,12 @@ function markdown(html: string, host: string, emojis: EmojiJson[] = []): string 
 }
 
 // A hashtag gets the `tag:` scheme, which the view draws as a pill that opens it in the app,
-// on the server whose timeline shows it.
-function link(href: string, cls: string[], host: string): string {
+// on the server whose timeline shows it; a mention gets `account:`, which opens the profile.
+function link(href: string, cls: string[], host: string, mentions: Status['mentions'] = []): string {
   const name = cls.includes('hashtag') ? /\/tags\/([^/?#]+)/.exec(href)?.[1] : undefined;
-  return name ? `tag:/tag/${host}/${name}` : href;
+  if (name) return `tag:/tag/${host}/${name}`;
+  const who = cls.includes('mention') ? mentions.find((m) => m.url === href) : undefined;
+  return who ? `account:/account/${host}/${who.id}` : href;
 }
 
 type Status = {
@@ -260,7 +262,7 @@ type Status = {
   reblogged?: boolean;
   account: { id: string; username: string; acct: string; display_name: string; avatar: string; emojis?: EmojiJson[] };
   emojis?: EmojiJson[];
-  mentions?: { id: string; acct: string }[];
+  mentions?: { id: string; acct: string; url: string }[];
   reblog: Status | null;
   quote?: { state: string; quoted_status?: Status | null } | null;
   sensitive?: boolean;
@@ -374,7 +376,7 @@ function toPost(status: Status, host: string): Post {
     nameMarkup: emojify(account.display_name || account.username, named),
     handle: `@${account.acct}`,
     avatar: account.avatar,
-    text: markdown(quote.statusId ? withoutQuoteLine(shown.content) : shown.content, host, shown.emojis ?? []),
+    text: markdown(quote.statusId ? withoutQuoteLine(shown.content) : shown.content, host, shown.emojis ?? [], shown.mentions),
     boostedBy: booster ? plainName(booster.display_name, boosterNamed, booster.username) : '',
     boostedByMarkup: booster ? emojify(booster.display_name || booster.username, boosterNamed) : '',
     emoji: toEmoji(emojis),
@@ -892,52 +894,59 @@ function toGroup(g: GroupJson, body: GroupedJson, host: string): NoteGroup {
     statusId: shown?.id ?? '',
     // A post behind a content warning shows its warning, as the timeline does before it's opened.
     text: !shown ? '' : shown.spoiler_text ? emojify(shown.spoiler_text, shown.emojis ?? [])
-      : markdown(withoutQuoteLine(shown.content), host, shown.emojis ?? []),
+      : markdown(withoutQuoteLine(shown.content), host, shown.emojis ?? [], shown.mentions),
     posted: Date.parse(g.latest_page_notification_at ?? shown?.created_at ?? '') || 0,
     emoji: toEmoji([...people.flatMap((a) => a.emojis ?? []), ...(shown?.emojis ?? [])]),
     newest: String(g.most_recent_notification_id),
-    oldest: String(g.page_min_id ?? g.most_recent_notification_id),
   };
 }
 
 // Kept per server, so a page of older notifications adds to those loaded.
 const noteLists = new Map<string, Notes>();
+// The next page starts below the server's last group, kinds the app skips included.
+const noteCursors = new Map<string, string>();
 
-async function notesPage(host: string, maxId: string, store: Store): Promise<NoteGroup[]> {
+async function notesPage(host: string, maxId: string, store: Store): Promise<{ groups: NoteGroup[]; next: string }> {
   const url = `${base(host)}/api/v2/notifications?limit=20${maxId ? `&max_id=${encodeURIComponent(maxId)}` : ''}`;
   const response = await (await providerFor(host, store)).fetch(store, url, { exactTimeout: TIMEOUT });
   if (response.status === 401) throw failure('auth-expired');
   if (!response.ok) throw failure('http');
   const body = (await response.json()) as GroupedJson;
-  return body.notification_groups.filter((g) => g.type in NOTE_SENTENCES).map((g) => toGroup(g, body, host));
+  return {
+    groups: body.notification_groups.filter((g) => g.type in NOTE_SENTENCES).map((g) => toGroup(g, body, host)),
+    next: String(body.notification_groups.at(-1)?.page_min_id ?? ''),
+  };
 }
 
-async function loadNotifications(host: string, store: Store): Promise<Notes> {
-  const kept = noteLists.get(host);
-  if (kept) return kept;
-  const groups = await notesPage(host, '', store);
-  const notes = { host, groups, hasNext: groups.length > 0, newest: groups[0]?.newest ?? '' };
+async function firstNotes(host: string, store: Store): Promise<Notes> {
+  const { groups, next } = await notesPage(host, '', store);
+  const notes = { host, groups, hasNext: next !== '', newest: groups[0]?.newest ?? '' };
   noteLists.set(host, notes);
+  noteCursors.set(host, next);
   return notes;
 }
 
+async function loadNotifications(host: string, store: Store): Promise<Notes> {
+  return noteLists.get(host) ?? firstNotes(host, store);
+}
+
 async function reloadNotifications(host: string, store: Store): Promise<Result<'reloadNotifications'>> {
-  const groups = await notesPage(host, '', store);
-  noteLists.set(host, { host, groups, hasNext: groups.length > 0, newest: groups[0]?.newest ?? '' });
+  await firstNotes(host, store);
   return { ok: true };
 }
 
 async function moreNotifications(host: string, store: Store): Promise<Result<'moreNotifications'>> {
   const kept = noteLists.get(host);
-  const after = kept?.groups.at(-1)?.oldest;
+  const after = noteCursors.get(host);
   if (!kept || !after || !kept.hasNext) return { ok: true };
-  const page = await notesPage(host, after, store);
+  const { groups, next } = await notesPage(host, after, store);
   // A refresh may have replaced the list while the page loaded.
   const now = noteLists.get(host);
-  if (now?.groups.at(-1)?.oldest !== after) return { ok: true };
+  if (!now || noteCursors.get(host) !== after) return { ok: true };
   // A group can span pages; its newer part is the one kept.
   const seen = new Set(now.groups.map((g) => g.key));
-  noteLists.set(host, { ...now, groups: now.groups.concat(page.filter((g) => !seen.has(g.key))), hasNext: page.length > 0 });
+  noteLists.set(host, { ...now, groups: now.groups.concat(groups.filter((g) => !seen.has(g.key))), hasNext: next !== '' });
+  noteCursors.set(host, next);
   return { ok: true };
 }
 

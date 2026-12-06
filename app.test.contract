@@ -1107,7 +1107,7 @@ test "notifications show grouped, and the tab counts the unread until they're se
   clock data
   clock settle
   expect text "note-summary-ungrouped-40" == "**Ada** mentioned you"
-  expect text "note-text-ungrouped-40" == "A post from someone you follow"
+  expect text "note-text-ungrouped-40" == "[@lin](<account:/account/mastodon.art/lin>) have a look"
   expect text "note-summary-favourite-m1" == "**Grace** and 2 others liked your post"
   expect text "note-text-favourite-m1" == "A post of your own"
   expect text "note-summary-reblog-m1" == "**Grace** boosted your post"
@@ -1141,6 +1141,13 @@ test "a notification opens its post, and a follow opens who followed"
   tap "note-follow-10"
   clock settle
   clock data
+  expect text "person-title" == "Lin"
+  tap "person-back"
+  clock settle
+  tap "note-text-ungrouped-40" drag 0 0 from 15 10
+  clock settle
+  clock data
+  expect tree missing "focus-text-n1"
   expect text "person-title" == "Lin"
   tap "tab-feeds"
   clock settle

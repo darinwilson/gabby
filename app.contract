@@ -4,6 +4,8 @@ atom hashtag link="tag:" role="link" padding-inline="10px" border-radius="999px"
   :hover
     background-color="light-dark(#e0e7ff, #3a3570)"
 
+atom mention link="account:" role="link" padding-inline="0" background-color="transparent" text-decoration-line="underline"
+
 atom emoji link="emoji:" padding-inline="0" background-color="transparent" gap="0" -exact-icon-size="1.2em"
 
 shape Connection
@@ -200,7 +202,6 @@ shape NoteGroup
   posted: number
   emoji: Emoji[]
   newest: string
-  oldest: string
 
 shape Notes
   host: string
@@ -382,7 +383,7 @@ component Gabby
       lastHost = url.slice(6)
     nav = go(nav, url)
   action openTag(e: AtomEvent)
-    nav = go(nav, e.href.slice(4))
+    nav = go(nav, e.kind == "mention" ? e.href.slice(8) : e.href.slice(4))
   action openPost(p: Post)
     if p.statusId != ""
       nav = push(nav, path("post", host, p.statusId))
@@ -602,7 +603,7 @@ component Gabby
                     text "Notifications" role="heading" aria-level=2 testId="notes-title"
                   column flex=1 min-height=0 position="relative"
                     NoteList(notes=notes, host=noteHost, waiting=pending(notes), paging=pending(notesMore), error=(noteHost == "" ? "Open your Home timeline to see its notifications." : notesError), wide=wide,
-                      open=openNote, more=moreNotes, refresh=reloadNotes, refreshing=pending(notesReloaded), retry=retryNotes)
+                      open=openNote, openTag=openTag, more=moreNotes, refresh=reloadNotes, refreshing=pending(notesReloaded), retry=retryNotes)
       // Only once a Home timeline is open, since notifications are its account's.
       row role="tablist" display=(showTabs ? "flex" : "none") testId="tabs"
         button role="tab" aria-controls="panel-feeds" aria-selected=(nav.tab == "feeds") press=pick("feeds") testId="tab-feeds" flex=1
@@ -688,6 +689,7 @@ component NoteList
     paging: bool
     error: string
     open: action
+    openTag: action
     more: action
     refresh: action
     refreshing: bool
@@ -715,7 +717,7 @@ component NoteList
         list id="notes" testId="notes" virtualized=true appearance="none" flex=1 min-height=0 refresh=refresh refreshing=refreshing
           estimated-item-height=96 reachend=loadMore reach-margin="100%"
           for g in groups key=g.key
-            NoteRow(g=g, wide=wide, open=open)
+            NoteRow(g=g, wide=wide, open=open, openTag=openTag)
           if paging
             column padding=16 align-items="center"
               progress aria-label="Loading" testId="notes-more"
@@ -726,6 +728,7 @@ component NoteRow
     g: NoteGroup
     wide: bool
     open: action
+    openTag: action
   resource motion = exactViewport() as shape Motion
   derive faces = g.emoji.map(e => emojiFace(e, motion.prefersReducedMotion))
   derive icon = (g.kind == "mention" ? "symbol:at" : g.kind == "favourite" ? "symbol:star-fill" : g.kind == "reblog" ? "symbol:repeat"
@@ -733,11 +736,20 @@ component NoteRow
     : g.kind == "update" or g.kind == "quoted_update" ? "symbol:pencil" : "symbol:notifications")
   derive tint = (g.kind == "favourite" ? "light-dark(#b45309, #ff9f0a)" : g.kind == "reblog" ? "light-dark(#1a7f37, #30d158)"
     : g.kind == "mention" or g.kind == "follow" or g.kind == "follow_request" ? "light-dark(#4338ca, #a5b4fc)" : "-exact-secondary-label")
+  state tagged = false
+  action down
+    tagged = false
+  action tag(e: AtomEvent)
+    if e.kind == "hashtag" or e.kind == "mention"
+      tagged = true
+      openTag(e)
   action pressed
-    open(g)
+    if not tagged
+      open(g)
+    tagged = false
 
   view
-    row press=pressed gap=12 padding=(wide ? 16 : 12) align-items="flex-start" width="100%" box-sizing="border-box" max-width=(wide ? "600px" : "none") margin-left="auto" margin-right="auto"
+    row press=pressed pointerdown=down gap=12 padding=(wide ? 16 : 12) align-items="flex-start" width="100%" box-sizing="border-box" max-width=(wide ? "600px" : "none") margin-left="auto" margin-right="auto"
       border-style="solid" border-color="-exact-separator" border-width=(wide ? "0 1px 1px" : "0 0 1px") testId=`note-${g.key}`
       column width=44 flex-shrink=0 align-items="flex-end" padding-top=4
         image icon aria-hidden=true font="-exact-title3" color=tint testId=`note-icon-${g.key}`
@@ -753,7 +765,7 @@ component NoteRow
         if g.posted > 0
           time datetime=g.posted format="relative" font="-exact-footnote" color="-exact-secondary-label"
         if g.text != ""
-          text g.text markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" line-height=1.35 font="-exact-callout"
+          text g.text markup="markdown" atoms="hashtag mention emoji" atomFaces=faces atompress=tag overflow-wrap="break-word" line-height=1.35 font="-exact-callout"
             color=(g.kind == "mention" ? "-exact-label" : "-exact-secondary-label") line-clamp=(g.kind == "mention" ? 0 : 3) testId=`note-text-${g.key}`
 
 // A post and the posts around it: what it replies to above, its replies below.
@@ -1100,7 +1112,7 @@ component PostRow
   action down
     tagged = false
   action tag(e: AtomEvent)
-    if e.kind == "hashtag"
+    if e.kind == "hashtag" or e.kind == "mention"
       tagged = true
       openTag(e)
   action pressed
@@ -1159,7 +1171,7 @@ component PostRow
             if p.warning != ""
               text p.warning markup="markdown" atoms="emoji" atomFaces=faces overflow-wrap="break-word" margin-top=4 font-weight=600 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}warning-${p.id}`
             if showing
-              text p.text markup="markdown" atoms="hashtag emoji" atomFaces=faces atompress=tag overflow-wrap="break-word" margin-top=4 line-height=1.35 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}text-${p.id}`
+              text p.text markup="markdown" atoms="hashtag mention emoji" atomFaces=faces atompress=tag overflow-wrap="break-word" margin-top=4 line-height=1.35 font=(focused ? "-exact-title3" : "-exact-callout") testId=`${prefix}text-${p.id}`
             if focused
               row gap=6 flex-wrap="wrap" margin-top=8 font="-exact-footnote" color="-exact-secondary-label" testId=`${prefix}posted-${p.id}`
                 time datetime=p.posted format="date-medium"
